@@ -1,6 +1,6 @@
 package main
 
-import "github.com/mfbmina/puzzle/view/ui"
+import "puzzle/view/ui"
 
 func main() {
 	u := ui.NewUI()

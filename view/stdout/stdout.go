@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/mfbmina/puzzle/core"
+	"puzzle/core"
 )
 
 var KEYS = map[string]string{
@@ -22,7 +22,7 @@ type Stdout struct {
 }
 
 func NewStdout() *Stdout {
-	return &Stdout{Play: core.NewPlay()}
+	return &Stdout{Play: core.NewPlay("one")}
 }
 
 func (s *Stdout) Render() {

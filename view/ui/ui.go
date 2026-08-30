@@ -4,14 +4,18 @@ import (
 	"embed"
 	"fmt"
 	"image"
+	_ "image/jpeg"
 	_ "image/png"
 	"log"
 	"math"
+	"os"
+	"path/filepath"
 	"time"
+
+	"puzzle/core"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/mfbmina/puzzle/core"
 )
 
 //go:embed assets/*
@@ -47,10 +51,11 @@ type UI struct {
 	currX, currY int
 
 	lastTouchTime time.Time
+	wonAt         time.Time
 }
 
 func NewUI() *UI {
-	return &UI{Play: core.NewPlay(), touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}
+	return &UI{Play: core.NewPlay("one"), touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}
 }
 
 func (u *UI) resolveTouches() {
@@ -146,6 +151,9 @@ func (u *UI) Update() error {
 		return fmt.Errorf("Quit")
 	}
 	if u.Play.IsWin() {
+		if u.wonAt.IsZero() {
+			u.wonAt = time.Now()
+		}
 		return nil
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyDown) {
@@ -167,47 +175,68 @@ func (u *UI) Update() error {
 // Draw draws the UI screen.
 // Draw is called every frame (typically 1/60[s] for 60Hz display).
 func (u *UI) Draw(screen *ebiten.Image) {
+	screenWidth, screenHeight := u.Layout(0, 0)
+	boardX := (screenWidth - u.Play.Size.X) / 2
+	boardY := (screenHeight - u.Play.Size.Y) / 2
+
+	if u.Play.IsWin() {
+		if u.wonAt.IsZero() {
+			u.wonAt = time.Now()
+		}
+
+		if time.Since(u.wonAt) < 3*time.Second {
+			screen.Clear()
+			img := loadImage("win")
+			screen.DrawImage(img, nil)
+			return
+		}
+
+		full := loadMainImage("one")
+		op := &ebiten.DrawImageOptions{}
+		scaleX := float64(screenWidth) / float64(full.Bounds().Dx())
+		scaleY := float64(screenHeight) / float64(full.Bounds().Dy())
+		op.GeoM.Scale(scaleX, scaleY)
+		screen.DrawImage(full, op)
+		return
+	}
+
 	instructions := loadImage("instructions")
 	opInstructions := &ebiten.DrawImageOptions{}
-	opInstructions.GeoM.Translate(1900, 600)
+	opInstructions.GeoM.Translate(float64(screenWidth)-220, 20)
 	opInstructions.GeoM.Scale(0.5, 0.5)
 
 	screen.DrawImage(instructions, opInstructions)
-
 	for x, row := range u.Play.Table {
 		for y, value := range row {
 			if value == 0 {
 				continue
 			}
-
-			img := loadImage(fmt.Sprint(value))
+			img := ebiten.NewImageFromImage(u.Play.Tiles[value-1])
 			op := &ebiten.DrawImageOptions{}
 			fX := float64(x)
 			fY := float64(y)
-			op.GeoM.Translate(300*fY, 300*fX)
+			op.GeoM.Translate(float64(boardX)+float64(u.Play.TSize.X)*fY, float64(boardY)+float64(u.Play.TSize.Y)*fX)
 
 			screen.DrawImage(img, op)
 		}
-	}
-
-	if u.Play.IsWin() {
-		screen.Clear()
-		img := loadImage("win")
-		screen.DrawImage(img, nil)
 	}
 }
 
 // Layout takes the outside size (e.u., the window size) and returns the (logical) screen size.
 // If you don't have to adjust the screen size with the outside size, just return a fixed size.
 func (u *UI) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight int) {
-	return 1300, 900
+	if u == nil || u.Play == nil {
+		return 800, 600
+	}
+
+	padding := 80
+	return u.Play.Size.X + padding, u.Play.Size.Y + padding
 }
 
 func (u *UI) Render() {
-	// Specify the window size as you like. Here, a doubled size is specified.
-	ebiten.SetWindowSize(1300, 900)
+	screenWidth, screenHeight := u.Layout(0, 0)
+	ebiten.SetWindowSize(screenWidth, screenHeight)
 	ebiten.SetWindowTitle("Puzzle Game")
-	// Call ebiten.RunUI to start your UI loop.
 	if err := ebiten.RunGame(u); err != nil {
 		log.Fatal(err)
 	}
@@ -215,8 +244,23 @@ func (u *UI) Render() {
 
 func loadImage(name string) *ebiten.Image {
 	fName := fmt.Sprintf("assets/%s.png", name)
-	// Write your UI's rendering.
 	f, err := assets.Open(fName)
+	if err != nil {
+		panic(err)
+	}
+	defer f.Close()
+
+	img, _, err := image.Decode(f)
+	if err != nil {
+		panic(err)
+	}
+
+	return ebiten.NewImageFromImage(img)
+}
+
+func loadMainImage(name string) *ebiten.Image {
+	path := filepath.Join("assets", fmt.Sprintf("%s.png", name))
+	f, err := os.Open(path)
 	if err != nil {
 		panic(err)
 	}

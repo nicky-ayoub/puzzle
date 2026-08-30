@@ -2,21 +2,53 @@ package core
 
 import (
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"math/rand"
+
+	"github.com/golangFame/imageslicer"
 )
 
 var DEFAULT_TABLE = [3][3]int{{1, 2, 3}, {4, 5, 6}, {7, 8, 0}}
 
 type Play struct {
 	Table    [3][3]int
+	Tiles    []image.Image
+	Size     image.Point
+	TSize    image.Point
 	EmptyRow int
 	EmptyCol int
 }
 
-func NewPlay() *Play {
+func genAssets(name string) ([]image.Image, image.Point, image.Point, error) {
+	fname := fmt.Sprintf("assets/%s.png", name)
+	img, err := imageslicer.GetImageFromPath(fname)
+	if err != nil {
+		return nil, image.Point{}, image.Point{}, err
+	}
+	size := img.Bounds().Size()
+
+	grid := imageslicer.Grid{3, 3}
+	tiles := imageslicer.Slice(img, grid)
+
+	tileSize := tiles[0].Bounds().Size()
+
+	return tiles, size, tileSize, nil
+}
+
+func NewPlay(s string) *Play {
 	t, x, y := generateRandomTable()
+	// Create a 3by3 table with numbers 1-8 and an empty space (represented by 0)
+	tio, size, tsize, err := genAssets(s)
+	if err != nil {
+		panic(err)
+	}
 	return &Play{
 		Table:    t,
+		Tiles:    tio,
+		Size:     size,
+		TSize:    tsize,
 		EmptyRow: x,
 		EmptyCol: y,
 	}

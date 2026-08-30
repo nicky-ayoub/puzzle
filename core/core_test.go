@@ -1,14 +1,30 @@
 package core_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/mfbmina/puzzle/core"
+	"puzzle/core"
+
 	"github.com/stretchr/testify/assert"
 )
 
 func Test_NewPlay_ReturnAValidPlay(t *testing.T) {
-	p := core.NewPlay()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("failed to get working directory: %v", err)
+	}
+
+	projectRoot := filepath.Dir(cwd)
+	if err := os.Chdir(projectRoot); err != nil {
+		t.Fatalf("failed to change to project root: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chdir(cwd)
+	})
+
+	p := core.NewPlay("one")
 
 	assert.NotEqual(t, p.Table, core.DEFAULT_TABLE)
 }
