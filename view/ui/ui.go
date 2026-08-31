@@ -55,7 +55,19 @@ type UI struct {
 }
 
 func NewUI() *UI {
-	return &UI{Play: core.NewPlay("one"), touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}
+	p, err := core.NewPlayWithSize("one", 5, 5)
+	if err != nil {
+		panic(err)
+	}
+	return &UI{Play: p, touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}
+}
+
+func NewUIWithSize(rows, cols int) (*UI, error) {
+	p, err := core.NewPlayWithSize("one", rows, cols)
+	if err != nil {
+		return nil, err
+	}
+	return &UI{Play: p, touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}, nil
 }
 
 func (u *UI) resolveTouches() {

@@ -10,10 +10,39 @@ import (
 	"github.com/golangFame/imageslicer"
 )
 
-var DEFAULT_TABLE = [3][3]int{{1, 2, 3}, {4, 5, 6}, {7, 8, 0}}
+const (
+	minBoardSize = 3
+	maxBoardSize = 15
+)
+
+func DefaultSolvedTable(rows, cols int) [][]int {
+	board := make([][]int, rows)
+	value := 1
+	for i := 0; i < rows; i++ {
+		board[i] = make([]int, cols)
+		for j := 0; j < cols; j++ {
+			if i == rows-1 && j == cols-1 {
+				board[i][j] = 0
+				continue
+			}
+			board[i][j] = value
+			value++
+		}
+	}
+	return board
+}
+
+func normalizeBoardSize(n int) (int, error) {
+	if n < minBoardSize || n > maxBoardSize {
+		return 0, fmt.Errorf("board size must be between %d and %d", minBoardSize, maxBoardSize)
+	}
+	return n, nil
+}
 
 type Play struct {
-	Table    [3][3]int
+	Rows     int
+	Cols     int
+	Table    [][]int
 	Tiles    []image.Image
 	Size     image.Point
 	TSize    image.Point
@@ -21,7 +50,7 @@ type Play struct {
 	EmptyCol int
 }
 
-func genAssets(name string) ([]image.Image, image.Point, image.Point, error) {
+func genAssets(name string, rows, cols int) ([]image.Image, image.Point, image.Point, error) {
 	fname := fmt.Sprintf("assets/%s.png", name)
 	img, err := imageslicer.GetImageFromPath(fname)
 	if err != nil {
@@ -29,8 +58,11 @@ func genAssets(name string) ([]image.Image, image.Point, image.Point, error) {
 	}
 	size := img.Bounds().Size()
 
-	grid := imageslicer.Grid{3, 3}
+	grid := imageslicer.Grid{uint(rows), uint(cols)}
 	tiles := imageslicer.Slice(img, grid)
+	if len(tiles) == 0 {
+		return nil, image.Point{}, image.Point{}, fmt.Errorf("no tiles generated for image %s", name)
+	}
 
 	tileSize := tiles[0].Bounds().Size()
 
@@ -38,24 +70,42 @@ func genAssets(name string) ([]image.Image, image.Point, image.Point, error) {
 }
 
 func NewPlay(s string) *Play {
-	t, x, y := generateRandomTable()
-	// Create a 3by3 table with numbers 1-8 and an empty space (represented by 0)
-	tio, size, tsize, err := genAssets(s)
+	p, err := NewPlayWithSize(s, minBoardSize, minBoardSize)
 	if err != nil {
 		panic(err)
 	}
+	return p
+}
+
+func NewPlayWithSize(s string, rows, cols int) (*Play, error) {
+	rows, err := normalizeBoardSize(rows)
+	if err != nil {
+		return nil, err
+	}
+	cols, err = normalizeBoardSize(cols)
+	if err != nil {
+		return nil, err
+	}
+
+	t, x, y := generateRandomTable(rows, cols)
+	tio, size, tsize, err := genAssets(s, rows, cols)
+	if err != nil {
+		return nil, err
+	}
 	return &Play{
+		Rows:     rows,
+		Cols:     cols,
 		Table:    t,
 		Tiles:    tio,
 		Size:     size,
 		TSize:    tsize,
 		EmptyRow: x,
 		EmptyCol: y,
-	}
+	}, nil
 }
 
 func (p *Play) IsWin() bool {
-	return p.Table == DEFAULT_TABLE
+	return isSolvedBoard(p.Table)
 }
 
 func (p *Play) Up() error {
@@ -70,7 +120,7 @@ func (p *Play) Up() error {
 }
 
 func (p *Play) Down() error {
-	if p.EmptyRow == 2 {
+	if p.EmptyRow == p.Rows-1 {
 		return fmt.Errorf("can't move down")
 	}
 
@@ -92,7 +142,7 @@ func (p *Play) Left() error {
 }
 
 func (p *Play) Right() error {
-	if p.EmptyCol == 2 {
+	if p.EmptyCol == p.Cols-1 {
 		return fmt.Errorf("can't move right")
 	}
 
@@ -102,23 +152,20 @@ func (p *Play) Right() error {
 	return nil
 }
 
-func generateRandomTable() ([3][3]int, int, int) {
-	t := DEFAULT_TABLE
-	s := 3
-	xEmpty := 0
-	yEmpty := 0
+func generateRandomTable(rows, cols int) ([][]int, int, int) {
+	t := DefaultSolvedTable(rows, cols)
+	xEmpty := rows - 1
+	yEmpty := cols - 1
 
-	for i, r := range t {
-		for j := range r {
-			x := rand.Intn(s)
-			y := rand.Intn(s)
+	for i := 0; i < rows; i++ {
+		for j := 0; j < cols; j++ {
+			x := rand.Intn(rows)
+			y := rand.Intn(cols)
 			t[i][j], t[x][y] = t[x][y], t[i][j]
-
 			if t[i][j] == 0 {
 				xEmpty = i
 				yEmpty = j
 			}
-
 			if t[x][y] == 0 {
 				xEmpty = x
 				yEmpty = y
@@ -127,38 +174,68 @@ func generateRandomTable() ([3][3]int, int, int) {
 	}
 
 	if !solvablePuzzle(t) {
-		t[0][0], t[0][1] = t[0][1], t[0][0]
+		t[rows-1][cols-1], t[rows-1][cols-2] = t[rows-1][cols-2], t[rows-1][cols-1]
+		if t[rows-1][cols-1] == 0 {
+			xEmpty = rows - 1
+			yEmpty = cols - 1
+		}
+		if t[rows-1][cols-2] == 0 {
+			xEmpty = rows - 1
+			yEmpty = cols - 2
+		}
 	}
 
 	return t, xEmpty, yEmpty
 }
 
-func solvablePuzzle(t [3][3]int) bool {
-	inversions := 0
-	for i, r := range t {
-		for j, c := range r {
-			if c == 0 {
-				continue
-			}
-			for x := i; x < 3; x++ {
-				for y := 0; y < 3; y++ {
-					if x == i && y <= j {
-						continue
-					}
-					if t[x][y] == 0 {
-						continue
-					}
-					if t[x][y] < c {
-						inversions += 1
-					}
-				}
+func solvablePuzzle(t [][]int) bool {
+	values := make([]int, 0, len(t)*len(t[0]))
+	for _, row := range t {
+		for _, value := range row {
+			if value != 0 {
+				values = append(values, value)
 			}
 		}
 	}
 
-	if inversions%2 == 0 {
-		return true
+	inversions := 0
+	for i := 0; i < len(values); i++ {
+		for j := i + 1; j < len(values); j++ {
+			if values[i] > values[j] {
+				inversions++
+			}
+		}
 	}
 
-	return false
+	rows := len(t)
+	cols := len(t[0])
+	if cols%2 == 1 {
+		return inversions%2 == 0
+	}
+
+	blankRowFromBottom := rows - indexOfZero(t)/cols
+	return (blankRowFromBottom%2 == 0) == (inversions%2 == 1)
+}
+
+func indexOfZero(t [][]int) int {
+	for i, row := range t {
+		for j, value := range row {
+			if value == 0 {
+				return i*len(row) + j
+			}
+		}
+	}
+	return -1
+}
+
+func isSolvedBoard(t [][]int) bool {
+	goal := DefaultSolvedTable(len(t), len(t[0]))
+	for i := range t {
+		for j := range t[i] {
+			if t[i][j] != goal[i][j] {
+				return false
+			}
+		}
+	}
+	return true
 }

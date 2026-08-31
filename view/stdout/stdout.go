@@ -22,7 +22,19 @@ type Stdout struct {
 }
 
 func NewStdout() *Stdout {
-	return &Stdout{Play: core.NewPlay("one")}
+	p, err := core.NewPlayWithSize("one", 5, 5)
+	if err != nil {
+		panic(err)
+	}
+	return &Stdout{Play: p}
+}
+
+func NewStdoutWithSize(rows, cols int) (*Stdout, error) {
+	p, err := core.NewPlayWithSize("one", rows, cols)
+	if err != nil {
+		return nil, err
+	}
+	return &Stdout{Play: p}, nil
 }
 
 func (s *Stdout) Render() {
