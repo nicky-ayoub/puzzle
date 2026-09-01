@@ -85,6 +85,43 @@ func Test_NormalizeGameType_AllowsSliderAndClassic(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func Test_NewPlayWithMode_ClassicUsesAllTilesWithoutEmptySlot(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("failed to get working directory: %v", err)
+	}
+
+	projectRoot := filepath.Dir(cwd)
+	if err := os.Chdir(projectRoot); err != nil {
+		t.Fatalf("failed to change to project root: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = os.Chdir(cwd)
+	})
+
+	p, err := core.NewPlayWithMode("one", 3, 3, core.ClassicMode)
+	assert.NoError(t, err)
+	if err != nil {
+		return
+	}
+	assert.Equal(t, core.ClassicMode, p.Mode)
+	for _, row := range p.Table {
+		for _, value := range row {
+			assert.NotZero(t, value)
+		}
+	}
+
+	seen := make(map[int]bool)
+	for _, row := range p.Table {
+		for _, value := range row {
+			assert.False(t, seen[value])
+			seen[value] = true
+		}
+	}
+	assert.Len(t, seen, 9)
+	assert.Equal(t, 9, len(seen))
+}
+
 func Test_SwapWithEmpty_AllowsAdjacentClassicSwap(t *testing.T) {
 	p := core.Play{
 		Rows:     3,
@@ -99,6 +136,24 @@ func Test_SwapWithEmpty_AllowsAdjacentClassicSwap(t *testing.T) {
 	assert.Equal(t, [][]int{{1, 0, 3}, {4, 2, 5}, {6, 7, 8}}, p.Table)
 	assert.Equal(t, 0, p.EmptyRow)
 	assert.Equal(t, 1, p.EmptyCol)
+}
+
+func Test_SwapTiles_AllowsTwoTileSwap(t *testing.T) {
+	p := core.Play{
+		Rows: 3,
+		Cols: 3,
+		Table: [][]int{
+			{1, 2, 3},
+			{4, 5, 6},
+			{7, 8, 0},
+		},
+		EmptyRow: 2,
+		EmptyCol: 2,
+	}
+
+	err := p.SwapTiles(0, 0, 2, 2)
+	assert.NoError(t, err)
+	assert.Equal(t, [][]int{{0, 2, 3}, {4, 5, 6}, {7, 8, 1}}, p.Table)
 }
 
 func Test_NewPlayWithSize_RejectsInvalidSizes(t *testing.T) {

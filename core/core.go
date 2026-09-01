@@ -53,6 +53,19 @@ func DefaultSolvedTable(rows, cols int) [][]int {
 	return board
 }
 
+func DefaultClassicTable(rows, cols int) [][]int {
+	board := make([][]int, rows)
+	value := 1
+	for i := 0; i < rows; i++ {
+		board[i] = make([]int, cols)
+		for j := 0; j < cols; j++ {
+			board[i][j] = value
+			value++
+		}
+	}
+	return board
+}
+
 func normalizeBoardSize(n int) (int, error) {
 	if n < minBoardSize || n > maxBoardSize {
 		return 0, fmt.Errorf("board size must be between %d and %d", minBoardSize, maxBoardSize)
@@ -134,7 +147,15 @@ func NewPlayWithMode(imagePath string, rows, cols int, mode GameType) (*Play, er
 		return nil, err
 	}
 
-	t, x, y := generateRandomTable(rows, cols)
+	var t [][]int
+	var x, y int
+	if mode == ClassicMode {
+		t = generateClassicTable(rows, cols)
+		x = -1
+		y = -1
+	} else {
+		t, x, y = generateRandomTable(rows, cols)
+	}
 	img, tio, size, tsize, err := genAssets(imagePath, rows, cols)
 	if err != nil {
 		return nil, err
@@ -153,8 +174,36 @@ func NewPlayWithMode(imagePath string, rows, cols int, mode GameType) (*Play, er
 	}, nil
 }
 
+func (p *Play) HasEmptySlot() bool {
+	if p == nil || p.EmptyRow < 0 || p.EmptyCol < 0 || p.EmptyRow >= p.Rows || p.EmptyCol >= p.Cols {
+		return false
+	}
+	return p.Table[p.EmptyRow][p.EmptyCol] == 0
+}
+
 func (p *Play) IsWin() bool {
-	return isSolvedBoard(p.Table)
+	return isSolvedBoard(p.Table, p.Mode)
+}
+
+func (p *Play) SwapTiles(srcRow, srcCol, dstRow, dstCol int) error {
+	if srcRow < 0 || srcRow >= p.Rows || srcCol < 0 || srcCol >= p.Cols {
+		return fmt.Errorf("source tile position out of bounds")
+	}
+	if dstRow < 0 || dstRow >= p.Rows || dstCol < 0 || dstCol >= p.Cols {
+		return fmt.Errorf("destination tile position out of bounds")
+	}
+	if srcRow == dstRow && srcCol == dstCol {
+		return nil
+	}
+
+	p.Table[srcRow][srcCol], p.Table[dstRow][dstCol] = p.Table[dstRow][dstCol], p.Table[srcRow][srcCol]
+	if p.Table[srcRow][srcCol] == 0 {
+		p.EmptyRow, p.EmptyCol = srcRow, srcCol
+	}
+	if p.Table[dstRow][dstCol] == 0 {
+		p.EmptyRow, p.EmptyCol = dstRow, dstCol
+	}
+	return nil
 }
 
 func (p *Play) SwapWithEmpty(row, col int) error {
@@ -215,6 +264,18 @@ func (p *Play) Right() error {
 	p.EmptyCol = p.EmptyCol + 1
 
 	return nil
+}
+
+func generateClassicTable(rows, cols int) [][]int {
+	t := DefaultClassicTable(rows, cols)
+	for i := 0; i < rows; i++ {
+		for j := 0; j < cols; j++ {
+			x := rand.Intn(rows)
+			y := rand.Intn(cols)
+			t[i][j], t[x][y] = t[x][y], t[i][j]
+		}
+	}
+	return t
 }
 
 func generateRandomTable(rows, cols int) ([][]int, int, int) {
@@ -293,8 +354,13 @@ func indexOfZero(t [][]int) int {
 	return -1
 }
 
-func isSolvedBoard(t [][]int) bool {
-	goal := DefaultSolvedTable(len(t), len(t[0]))
+func isSolvedBoard(t [][]int, mode GameType) bool {
+	var goal [][]int
+	if mode == ClassicMode {
+		goal = DefaultClassicTable(len(t), len(t[0]))
+	} else {
+		goal = DefaultSolvedTable(len(t), len(t[0]))
+	}
 	for i := range t {
 		for j := range t[i] {
 			if t[i][j] != goal[i][j] {
