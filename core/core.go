@@ -6,6 +6,9 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"math/rand"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/golangFame/imageslicer"
 )
@@ -14,6 +17,24 @@ const (
 	minBoardSize = 3
 	maxBoardSize = 15
 )
+
+type GameType string
+
+const (
+	SliderMode  GameType = "slider"
+	ClassicMode GameType = "classic"
+)
+
+func NormalizeGameType(mode string) (GameType, error) {
+	switch mode {
+	case string(SliderMode), "":
+		return SliderMode, nil
+	case string(ClassicMode):
+		return ClassicMode, nil
+	default:
+		return "", fmt.Errorf("unsupported game type %q: expected slider or classic", mode)
+	}
+}
 
 func DefaultSolvedTable(rows, cols int) [][]int {
 	board := make([][]int, rows)
@@ -44,29 +65,47 @@ type Play struct {
 	Cols     int
 	Table    [][]int
 	Tiles    []image.Image
+	Image    image.Image
 	Size     image.Point
 	TSize    image.Point
 	EmptyRow int
 	EmptyCol int
+	Mode     GameType
 }
 
-func genAssets(name string, rows, cols int) ([]image.Image, image.Point, image.Point, error) {
-	fname := fmt.Sprintf("assets/%s.png", name)
-	img, err := imageslicer.GetImageFromPath(fname)
-	if err != nil {
-		return nil, image.Point{}, image.Point{}, err
+func resolveImagePath(name string) string {
+	if name == "" {
+		return "assets/one.png"
 	}
-	size := img.Bounds().Size()
+	if strings.Contains(name, "/") || filepath.Ext(name) != "" {
+		return name
+	}
+	if _, err := os.Stat(name); err == nil {
+		return name
+	}
+	if _, err := os.Stat("assets/" + name + ".png"); err == nil {
+		return "assets/" + name + ".png"
+	}
+	return "assets/" + name
+}
+
+func genAssets(name string, rows, cols int) (img image.Image, tiles []image.Image, size, tsize image.Point, err error) {
+	fname := resolveImagePath(name)
+	img, err = imageslicer.GetImageFromPath(fname)
+	if err != nil {
+		return nil, nil, image.Point{}, image.Point{}, err
+	}
+	size = img.Bounds().Size()
 
 	grid := imageslicer.Grid{uint(rows), uint(cols)}
-	tiles := imageslicer.Slice(img, grid)
+	tiles = imageslicer.Slice(img, grid)
 	if len(tiles) == 0 {
-		return nil, image.Point{}, image.Point{}, fmt.Errorf("no tiles generated for image %s", name)
+		return nil, nil, image.Point{}, image.Point{}, fmt.Errorf("no tiles generated for image %s", name)
 	}
 
 	tileSize := tiles[0].Bounds().Size()
 
-	return tiles, size, tileSize, nil
+	return img, tiles, size, tileSize, nil
 }
 
 func NewPlay(s string) *Play {
@@ -77,8 +116,16 @@ func NewPlay(s string) *Play {
 	return p
 }
 
-func NewPlayWithSize(s string, rows, cols int) (*Play, error) {
-	rows, err := normalizeBoardSize(rows)
+func NewPlayWithSize(imagePath string, rows, cols int) (*Play, error) {
+	return NewPlayWithMode(imagePath, rows, cols, SliderMode)
+}
+
+func NewPlayWithMode(imagePath string, rows, cols int, mode GameType) (*Play, error) {
+	mode, err := NormalizeGameType(string(mode))
+	if err != nil {
+		return nil, err
+	}
+	rows, err = normalizeBoardSize(rows)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +135,7 @@ func NewPlayWithSize(s string, rows, cols int) (*Play, error) {
 	}
 
 	t, x, y := generateRandomTable(rows, cols)
-	tio, size, tsize, err := genAssets(s, rows, cols)
+	img, tio, size, tsize, err := genAssets(imagePath, rows, cols)
 	if err != nil {
 		return nil, err
 	}
@@ -96,16 +143,34 @@ func NewPlayWithSize(s string, rows, cols int) (*Play, error) {
 		Rows:     rows,
 		Cols:     cols,
 		Table:    t,
+		Image:    img,
 		Tiles:    tio,
 		Size:     size,
 		TSize:    tsize,
 		EmptyRow: x,
 		EmptyCol: y,
+		Mode:     mode,
 	}, nil
 }
 
 func (p *Play) IsWin() bool {
 	return isSolvedBoard(p.Table)
+}
+
+func (p *Play) SwapWithEmpty(row, col int) error {
+	if row < 0 || row >= p.Rows || col < 0 || col >= p.Cols {
+		return fmt.Errorf("tile position out of bounds")
+	}
+	if p.Table[row][col] == 0 {
+		return fmt.Errorf("tile is already empty")
+	}
+	if !isAdjacent(p.EmptyRow, p.EmptyCol, row, col) {
+		return fmt.Errorf("tile must be adjacent to the empty slot")
+	}
+
+	p.Table[p.EmptyRow][p.EmptyCol], p.Table[row][col] = p.Table[row][col], p.Table[p.EmptyRow][p.EmptyCol]
+	p.EmptyRow, p.EmptyCol = row, col
+	return nil
 }
 
 func (p *Play) Up() error {
@@ -238,4 +303,8 @@ func isSolvedBoard(t [][]int) bool {
 		}
 	}
 	return true
+}
+
+func isAdjacent(r1, c1, r2, c2 int) bool {
+	return (r1 == r2 && (c1 == c2-1 || c1 == c2+1)) || (c1 == c2 && (r1 == r2-1 || r1 == r2+1))
 }

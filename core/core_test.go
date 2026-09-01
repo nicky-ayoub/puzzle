@@ -72,6 +72,35 @@ func Test_ImageslicerGridOrder_UsesRowsThenColumns(t *testing.T) {
 	assert.Equal(t, 100, tiles[0].Bounds().Dy())
 }
 
+func Test_NormalizeGameType_AllowsSliderAndClassic(t *testing.T) {
+	mode, err := core.NormalizeGameType("slider")
+	assert.NoError(t, err)
+	assert.Equal(t, core.SliderMode, mode)
+
+	mode, err = core.NormalizeGameType("classic")
+	assert.NoError(t, err)
+	assert.Equal(t, core.ClassicMode, mode)
+
+	_, err = core.NormalizeGameType("unknown")
+	assert.Error(t, err)
+}
+
+func Test_SwapWithEmpty_AllowsAdjacentClassicSwap(t *testing.T) {
+	p := core.Play{
+		Rows:     3,
+		Cols:     3,
+		Table:    [][]int{{1, 2, 3}, {4, 0, 5}, {6, 7, 8}},
+		EmptyRow: 1,
+		EmptyCol: 1,
+	}
+
+	err := p.SwapWithEmpty(0, 1)
+	assert.NoError(t, err)
+	assert.Equal(t, [][]int{{1, 0, 3}, {4, 2, 5}, {6, 7, 8}}, p.Table)
+	assert.Equal(t, 0, p.EmptyRow)
+	assert.Equal(t, 1, p.EmptyCol)
+}
+
 func Test_NewPlayWithSize_RejectsInvalidSizes(t *testing.T) {
 	_, err := core.NewPlayWithSize("one", 2, 3)
 	assert.Error(t, err)

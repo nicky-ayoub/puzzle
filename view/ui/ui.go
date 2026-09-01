@@ -54,16 +54,12 @@ type UI struct {
 	wonAt         time.Time
 }
 
-func NewUI() *UI {
-	p, err := core.NewPlayWithSize("one", 5, 5)
-	if err != nil {
-		panic(err)
-	}
-	return &UI{Play: p, touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}
+func NewUIWithSize(imagePath string, rows, cols int) (*UI, error) {
+	return NewUIWithGame(imagePath, rows, cols, core.SliderMode)
 }
 
-func NewUIWithSize(rows, cols int) (*UI, error) {
-	p, err := core.NewPlayWithSize("one", rows, cols)
+func NewUIWithGame(imagePath string, rows, cols int, mode core.GameType) (*UI, error) {
+	p, err := core.NewPlayWithMode(imagePath, rows, cols, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -135,13 +131,37 @@ func (u *UI) resolveTouches() {
 
 		switch {
 		case deltaX > 0 && abs(deltaX) >= abs(deltaY) && released:
-			u.Play.Left()
+			if u.Play.Mode == core.ClassicMode {
+				if u.Play.EmptyCol > 0 {
+					u.Play.SwapWithEmpty(u.Play.EmptyRow, u.Play.EmptyCol-1)
+				}
+			} else {
+				u.Play.Left()
+			}
 		case deltaX < 0 && abs(deltaX) >= abs(deltaY) && released:
-			u.Play.Right()
+			if u.Play.Mode == core.ClassicMode {
+				if u.Play.EmptyCol < u.Play.Cols-1 {
+					u.Play.SwapWithEmpty(u.Play.EmptyRow, u.Play.EmptyCol+1)
+				}
+			} else {
+				u.Play.Right()
+			}
 		case deltaY > 0 && abs(deltaY) >= abs(deltaX) && released:
-			u.Play.Up()
+			if u.Play.Mode == core.ClassicMode {
+				if u.Play.EmptyRow < u.Play.Rows-1 {
+					u.Play.SwapWithEmpty(u.Play.EmptyRow+1, u.Play.EmptyCol)
+				}
+			} else {
+				u.Play.Up()
+			}
 		case deltaY < 0 && abs(deltaY) >= abs(deltaX) && released:
-			u.Play.Down()
+			if u.Play.Mode == core.ClassicMode {
+				if u.Play.EmptyRow > 0 {
+					u.Play.SwapWithEmpty(u.Play.EmptyRow-1, u.Play.EmptyCol)
+				}
+			} else {
+				u.Play.Down()
+			}
 		}
 	}
 }
@@ -169,16 +189,40 @@ func (u *UI) Update() error {
 		return nil
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyDown) {
-		u.Play.Up()
+		if u.Play.Mode == core.ClassicMode {
+			if u.Play.EmptyRow > 0 {
+				u.Play.SwapWithEmpty(u.Play.EmptyRow-1, u.Play.EmptyCol)
+			}
+		} else {
+			u.Play.Up()
+		}
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyUp) {
-		u.Play.Down()
+		if u.Play.Mode == core.ClassicMode {
+			if u.Play.EmptyRow < u.Play.Rows-1 {
+				u.Play.SwapWithEmpty(u.Play.EmptyRow+1, u.Play.EmptyCol)
+			}
+		} else {
+			u.Play.Down()
+		}
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyLeft) {
-		u.Play.Right()
+		if u.Play.Mode == core.ClassicMode {
+			if u.Play.EmptyCol < u.Play.Cols-1 {
+				u.Play.SwapWithEmpty(u.Play.EmptyRow, u.Play.EmptyCol+1)
+			}
+		} else {
+			u.Play.Right()
+		}
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyRight) {
-		u.Play.Left()
+		if u.Play.Mode == core.ClassicMode {
+			if u.Play.EmptyCol > 0 {
+				u.Play.SwapWithEmpty(u.Play.EmptyRow, u.Play.EmptyCol-1)
+			}
+		} else {
+			u.Play.Left()
+		}
 	}
 
 	return nil
