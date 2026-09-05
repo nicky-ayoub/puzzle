@@ -20,6 +20,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 //go:embed assets/*
@@ -90,6 +91,9 @@ type UI struct {
 	lastTouchTime  time.Time
 	wonAt          time.Time
 	winBannerUntil time.Time
+	winScreen      bool
+	nWasPressed    bool
+	rWasPressed    bool
 }
 
 func NewUIWithSize(imagePath string, rows, cols int) (*UI, error) {
@@ -171,6 +175,7 @@ func (u *UI) startImage(path string) error {
 	u.selected = false
 	u.wonAt = time.Time{}
 	u.winBannerUntil = time.Time{}
+	u.winScreen = false
 	u.pan = nil
 	return nil
 }
@@ -398,12 +403,6 @@ func (u *UI) winActionAt(x, y int) string {
 }
 
 func (u *UI) updateWinActions() error {
-	if inpututil.IsKeyJustPressed(ebiten.KeyN) {
-		return u.nextImage()
-	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
-		return u.replayImage()
-	}
 	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
 		x, y := ebiten.CursorPosition()
 		switch u.winActionAt(x, y) {
@@ -414,6 +413,16 @@ func (u *UI) updateWinActions() error {
 		}
 	}
 	return nil
+}
+
+func (u *UI) enterWinScreen() {
+	if u.winScreen {
+		return
+	}
+	now := time.Now()
+	u.winScreen = true
+	u.wonAt = now
+	u.winBannerUntil = now.Add(3 * time.Second)
 }
 
 func abs(x int) int {
@@ -427,23 +436,56 @@ func abs(x int) int {
 // Update is called every tick (1/60 [s] by default).
 func (u *UI) Update() error {
 	// Write your UI's logical update.
-	u.resolveTouches()
-
 	if inpututil.IsKeyJustPressed(ebiten.KeyF11) {
+		log.Printf("key F11 pressed; toggling fullscreen")
 		ebiten.SetFullscreen(!ebiten.IsFullscreen())
 	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyQ) {
+		log.Printf("key Q pressed; quitting")
 		return fmt.Errorf("Quit")
 	}
-	if u.Play.IsWin() {
-		if u.wonAt.IsZero() {
-			now := time.Now()
-			u.wonAt = now
-			u.winBannerUntil = now.Add(3 * time.Second)
+
+	nPressed := ebiten.IsKeyPressed(ebiten.KeyN)
+	if nPressed && !u.nWasPressed {
+		u.nWasPressed = true
+		log.Printf("key N pressed; win screen active=%t; current image=%q index=%d/%d", u.winScreen, u.imagePath, u.imageIndex, len(u.images))
+		if u.winScreen {
+			if err := u.nextImage(); err != nil {
+				log.Printf("next image failed: %v", err)
+				return err
+			}
+			log.Printf("next image started: %q", u.imagePath)
+			return nil
 		}
+		log.Printf("key N ignored because the win screen is inactive")
+	}
+	if !nPressed {
+		u.nWasPressed = false
+	}
+
+	rPressed := ebiten.IsKeyPressed(ebiten.KeyR)
+	if rPressed && !u.rWasPressed {
+		u.rWasPressed = true
+		log.Printf("key R pressed; win screen active=%t; current image=%q", u.winScreen, u.imagePath)
+		if u.winScreen {
+			if err := u.replayImage(); err != nil {
+				log.Printf("replay failed: %v", err)
+				return err
+			}
+			log.Printf("replay started: %q", u.imagePath)
+			return nil
+		}
+		log.Printf("key R ignored because the win screen is inactive")
+	}
+	if !rPressed {
+		u.rWasPressed = false
+	}
+	if u.winScreen {
 		return u.updateWinActions()
 	}
+
+	u.resolveTouches()
 	if inpututil.IsKeyJustPressed(ebiten.KeyDown) {
 		if u.Play.Mode == core.ClassicMode {
 			return nil
@@ -468,6 +510,9 @@ func (u *UI) Update() error {
 		}
 		u.Play.Left()
 	}
+	if u.Play.IsWin() {
+		u.enterWinScreen()
+	}
 
 	return nil
 }
@@ -478,13 +523,7 @@ func (u *UI) Draw(screen *ebiten.Image) {
 	screenWidth, screenHeight := u.Layout(0, 0)
 	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
 
-	if u.Play.IsWin() {
-		if u.wonAt.IsZero() {
-			now := time.Now()
-			u.wonAt = now
-			u.winBannerUntil = now.Add(3 * time.Second)
-		}
-
+	if u.winScreen {
 		if time.Now().Before(u.winBannerUntil) {
 			screen.Clear()
 			img := loadImage("win")
@@ -554,10 +593,10 @@ func (u *UI) drawWinActions(screen *ebiten.Image, screenWidth, screenHeight int)
 	nextX := screenWidth/2 - buttonWidth - 20
 	replayX := screenWidth/2 + 20
 
-	ebitenutil.DrawRect(screen, 0, 0, float64(screenWidth), float64(screenHeight), color.RGBA{A: 150})
+	vector.DrawFilledRect(screen, 0, 0, float32(screenWidth), float32(screenHeight), color.RGBA{A: 150}, true)
 	ebitenutil.DebugPrintAt(screen, "Puzzle solved!", screenWidth/2-70, screenHeight/2-50)
-	ebitenutil.DrawRect(screen, float64(nextX), float64(buttonY), float64(buttonWidth), float64(buttonHeight), color.RGBA{R: 45, G: 120, B: 75, A: 255})
-	ebitenutil.DrawRect(screen, float64(replayX), float64(buttonY), float64(buttonWidth), float64(buttonHeight), color.RGBA{R: 55, G: 90, B: 150, A: 255})
+	vector.DrawFilledRect(screen, float32(nextX), float32(buttonY), float32(buttonWidth), float32(buttonHeight), color.RGBA{R: 45, G: 120, B: 75, A: 255}, true)
+	vector.DrawFilledRect(screen, float32(replayX), float32(buttonY), float32(buttonWidth), float32(buttonHeight), color.RGBA{R: 55, G: 90, B: 150, A: 255}, true)
 	ebitenutil.DebugPrintAt(screen, "N  Next image", nextX+35, buttonY+20)
 	ebitenutil.DebugPrintAt(screen, "R  Replay", replayX+50, buttonY+20)
 }

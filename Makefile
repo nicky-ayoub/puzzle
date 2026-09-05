@@ -1,7 +1,7 @@
 .PHONY: build format lint test help
 
-build: ## Build all Go packages
-	go build ./...
+build: ## Build the puzzle executable
+	go build -o puzzle .
 
 format: ## Format all Go source files with gofmt
 	gofmt -w $$(find . -type f -name '*.go' -not -path './vendor/*')
