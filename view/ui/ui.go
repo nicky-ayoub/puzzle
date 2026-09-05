@@ -41,9 +41,34 @@ type pan struct {
 	originX, originY int
 }
 
+type ScaleMode string
+
+const (
+	ScaleFit    ScaleMode = "fit"
+	ScaleWidth  ScaleMode = "width"
+	ScaleHeight ScaleMode = "height"
+	ScaleNone   ScaleMode = "none"
+)
+
+func NormalizeScaleMode(mode string) (ScaleMode, error) {
+	switch mode {
+	case "", string(ScaleFit):
+		return ScaleFit, nil
+	case string(ScaleWidth):
+		return ScaleWidth, nil
+	case string(ScaleHeight):
+		return ScaleHeight, nil
+	case string(ScaleNone):
+		return ScaleNone, nil
+	default:
+		return "", fmt.Errorf("unsupported scale mode %q: expected fit, width, height, or none", mode)
+	}
+}
+
 // UI implements ebiten.UI interface.
 type UI struct {
-	Play *core.Play
+	Play      *core.Play
+	ScaleMode ScaleMode
 
 	touchIDs []ebiten.TouchID
 	touches  map[ebiten.TouchID]*touch
@@ -63,11 +88,19 @@ func NewUIWithSize(imagePath string, rows, cols int) (*UI, error) {
 }
 
 func NewUIWithGame(imagePath string, rows, cols int, mode core.GameType) (*UI, error) {
+	return NewUIWithGameAndScale(imagePath, rows, cols, mode, string(ScaleFit))
+}
+
+func NewUIWithGameAndScale(imagePath string, rows, cols int, mode core.GameType, scaleMode string) (*UI, error) {
 	p, err := core.NewPlayWithMode(imagePath, rows, cols, mode)
 	if err != nil {
 		return nil, err
 	}
-	return &UI{Play: p, touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}, nil
+	normalizedScaleMode, err := NormalizeScaleMode(scaleMode)
+	if err != nil {
+		return nil, err
+	}
+	return &UI{Play: p, ScaleMode: normalizedScaleMode, touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}, nil
 }
 
 func (u *UI) handleClassicSelection(x, y int) {
@@ -211,17 +244,48 @@ func (u *UI) tileAtPoint(x, y int) (int, int, bool) {
 		return 0, 0, false
 	}
 	screenWidth, screenHeight := u.Layout(0, 0)
-	boardX := (screenWidth - u.Play.Size.X) / 2
-	boardY := (screenHeight - u.Play.Size.Y) / 2
-	if x < boardX || y < boardY {
+	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
+	if float64(x) < boardX || float64(y) < boardY {
 		return 0, 0, false
 	}
-	col := (x - boardX) / u.Play.TSize.X
-	row := (y - boardY) / u.Play.TSize.Y
+	col := int((float64(x) - boardX) / (float64(u.Play.TSize.X) * scale))
+	row := int((float64(y) - boardY) / (float64(u.Play.TSize.Y) * scale))
 	if row < 0 || row >= u.Play.Rows || col < 0 || col >= u.Play.Cols {
 		return 0, 0, false
 	}
 	return row, col, true
+}
+
+func (u *UI) boardGeometry(screenWidth, screenHeight int) (boardX, boardY, boardWidth, boardHeight, scale float64) {
+	imageWidth := float64(u.Play.Size.X)
+	imageHeight := float64(u.Play.Size.Y)
+	availableWidth := float64(screenWidth - 80)
+	availableHeight := float64(screenHeight - 80)
+	widthScale := availableWidth / imageWidth
+	heightScale := availableHeight / imageHeight
+
+	switch u.ScaleMode {
+	case ScaleWidth:
+		scale = widthScale
+	case ScaleHeight:
+		scale = heightScale
+	case ScaleNone:
+		scale = 1
+	default:
+		scale = math.Min(widthScale, heightScale)
+	}
+	if scale > 1 {
+		scale = 1
+	}
+	if scale <= 0 {
+		scale = 1
+	}
+
+	boardWidth = imageWidth * scale
+	boardHeight = imageHeight * scale
+	boardX = (float64(screenWidth) - boardWidth) / 2
+	boardY = (float64(screenHeight) - boardHeight) / 2
+	return
 }
 
 func abs(x int) int {
@@ -236,6 +300,10 @@ func abs(x int) int {
 func (u *UI) Update() error {
 	// Write your UI's logical update.
 	u.resolveTouches()
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyF11) {
+		ebiten.SetFullscreen(!ebiten.IsFullscreen())
+	}
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyQ) {
 		return fmt.Errorf("Quit")
@@ -278,8 +346,7 @@ func (u *UI) Update() error {
 // Draw is called every frame (typically 1/60[s] for 60Hz display).
 func (u *UI) Draw(screen *ebiten.Image) {
 	screenWidth, screenHeight := u.Layout(0, 0)
-	boardX := (screenWidth - u.Play.Size.X) / 2
-	boardY := (screenHeight - u.Play.Size.Y) / 2
+	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
 
 	if u.Play.IsWin() {
 		if u.wonAt.IsZero() {
@@ -295,9 +362,8 @@ func (u *UI) Draw(screen *ebiten.Image) {
 
 		full := ebiten.NewImageFromImage(u.Play.Image)
 		op := &ebiten.DrawImageOptions{}
-		scaleX := float64(screenWidth) / float64(full.Bounds().Dx())
-		scaleY := float64(screenHeight) / float64(full.Bounds().Dy())
-		op.GeoM.Scale(scaleX, scaleY)
+		op.GeoM.Scale(scale, scale)
+		op.GeoM.Translate(boardX, boardY)
 		screen.DrawImage(full, op)
 		return
 	}
@@ -317,14 +383,16 @@ func (u *UI) Draw(screen *ebiten.Image) {
 			op := &ebiten.DrawImageOptions{}
 			fX := float64(x)
 			fY := float64(y)
-			op.GeoM.Translate(float64(boardX)+float64(u.Play.TSize.X)*fY, float64(boardY)+float64(u.Play.TSize.Y)*fX)
+			op.GeoM.Scale(scale, scale)
+			op.GeoM.Translate(boardX+float64(u.Play.TSize.X)*scale*fY, boardY+float64(u.Play.TSize.Y)*scale*fX)
 			screen.DrawImage(img, op)
 
 			if u.Play.Mode == core.ClassicMode && u.selected && x == u.selectedRow && y == u.selectedCol {
 				overlay := ebiten.NewImage(u.Play.TSize.X, u.Play.TSize.Y)
 				overlay.Fill(color.RGBA{R: 255, G: 235, B: 80, A: 90})
 				overlayOp := &ebiten.DrawImageOptions{}
-				overlayOp.GeoM.Translate(float64(boardX)+float64(u.Play.TSize.X)*fY, float64(boardY)+float64(u.Play.TSize.Y)*fX)
+				overlayOp.GeoM.Scale(scale, scale)
+				overlayOp.GeoM.Translate(boardX+float64(u.Play.TSize.X)*scale*fY, boardY+float64(u.Play.TSize.Y)*scale*fX)
 				screen.DrawImage(overlay, overlayOp)
 
 				border := ebiten.NewImage(u.Play.TSize.X, u.Play.TSize.Y)
@@ -338,7 +406,8 @@ func (u *UI) Draw(screen *ebiten.Image) {
 					}
 				}
 				borderOp := &ebiten.DrawImageOptions{}
-				borderOp.GeoM.Translate(float64(boardX)+float64(u.Play.TSize.X)*fY, float64(boardY)+float64(u.Play.TSize.Y)*fX)
+				borderOp.GeoM.Scale(scale, scale)
+				borderOp.GeoM.Translate(boardX+float64(u.Play.TSize.X)*scale*fY, boardY+float64(u.Play.TSize.Y)*scale*fX)
 				screen.DrawImage(border, borderOp)
 			}
 		}
@@ -352,8 +421,18 @@ func (u *UI) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight 
 		return 800, 600
 	}
 
-	padding := 80
-	return u.Play.Size.X + padding, u.Play.Size.Y + padding
+	if u.ScaleMode == ScaleNone {
+		return u.Play.Size.X + 80, u.Play.Size.Y + 80
+	}
+	if outsideWidth <= 0 || outsideHeight <= 0 {
+		outsideWidth, outsideHeight = ebiten.ScreenSizeInFullscreen()
+		if outsideWidth <= 0 || outsideHeight <= 0 {
+			return u.Play.Size.X + 80, u.Play.Size.Y + 80
+		}
+	}
+
+	_, _, boardWidth, boardHeight, _ := u.boardGeometry(outsideWidth, outsideHeight)
+	return int(boardWidth) + 80, int(boardHeight) + 80
 }
 
 func (u *UI) Render() {
