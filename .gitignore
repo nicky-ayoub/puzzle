@@ -21,3 +21,6 @@
 go.work
 
 puzzle
+
+# User-provided puzzle images are kept locally and are not tracked.
+assets/
