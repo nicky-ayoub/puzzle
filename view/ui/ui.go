@@ -13,14 +13,11 @@ import (
 	_ "image/png"
 	"log"
 	"math"
-	"os"
-	"path/filepath"
-	"sort"
-	"strings"
 	"time"
 
 	"puzzle/config"
 	"puzzle/core"
+	"puzzle/session"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -83,10 +80,8 @@ func NormalizeScaleMode(mode string) (ScaleMode, error) {
 // UI implements ebiten.UI interface.
 type UI struct {
 	Play         *core.Play
+	Session      *session.Session
 	ScaleMode    ScaleMode
-	imagePath    string
-	imageIndex   int
-	images       []string
 	layoutWidth  int
 	layoutHeight int
 
@@ -124,11 +119,7 @@ func NewUIWithGameAndScale(imagePath string, rows, cols int, mode core.GameType,
 
 // NewUIWithGameAndScaleAndImageDir creates a new UI instance with the specified image path, board size, game mode, scale mode, and image directory.
 func NewUIWithGameAndScaleAndImageDir(imagePath string, rows, cols int, mode core.GameType, scaleMode, imageDir string) (*UI, error) {
-	imagePath, err := absoluteImagePath(imagePath)
-	if err != nil {
-		return nil, err
-	}
-	p, err := core.NewPlayWithMode(imagePath, rows, cols, mode)
+	puzzleSession, err := session.New(imagePath, imageDir, rows, cols, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -136,100 +127,38 @@ func NewUIWithGameAndScaleAndImageDir(imagePath string, rows, cols int, mode cor
 	if err != nil {
 		return nil, err
 	}
-	images, err := discoverImages(imageDir)
-	if err != nil {
-		return nil, err
-	}
 	return &UI{
-		Play:          p,
+		Play:          puzzleSession.Play(),
+		Session:       puzzleSession,
 		ScaleMode:     normalizedScaleMode,
-		imagePath:     imagePath,
-		imageIndex:    imageIndex(imagePath, images),
-		images:        images,
 		touches:       map[ebiten.TouchID]*touch{},
 		lastTouchTime: time.Time{},
 	}, nil
 }
 
-func discoverImages(imageDir string) ([]string, error) {
-	entries, err := os.ReadDir(imageDir)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read image directory %q: %w", imageDir, err)
-	}
-
-	images := make([]string, 0, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		extension := strings.ToLower(filepath.Ext(entry.Name()))
-		if extension != ".png" && extension != ".jpg" && extension != ".jpeg" {
-			continue
-		}
-		path, err := filepath.Abs(filepath.Join(imageDir, entry.Name()))
-		if err != nil {
-			return nil, fmt.Errorf("failed to resolve image path %q: %w", entry.Name(), err)
-		}
-		images = append(images, filepath.Clean(path))
-	}
-	sort.Strings(images)
-	return images, nil
-}
-
-func absoluteImagePath(path string) (string, error) {
-	absolutePath, err := filepath.Abs(path)
-	if err != nil {
-		return "", fmt.Errorf("failed to resolve image path %q: %w", path, err)
-	}
-	return filepath.Clean(absolutePath), nil
-}
-
-func imageIndex(path string, images []string) int {
-	key, err := absoluteImagePath(path)
-	if err != nil {
-		return -1
-	}
-	for index, imagePath := range images {
-		if key == filepath.Clean(imagePath) {
-			return index
-		}
-	}
-	return -1
-}
-
-func (u *UI) startImage(path string) error {
-	path, err := absoluteImagePath(path)
-	if err != nil {
-		return err
-	}
-	play, err := core.NewPlayWithMode(path, u.Play.Rows, u.Play.Cols, u.Play.Mode)
-	if err != nil {
-		return err
-	}
-	u.Play = play
-	u.imagePath = path
-	u.imageIndex = imageIndex(path, u.images)
+func (u *UI) resetAfterSessionAction() {
+	u.Play = u.Session.Play()
 	u.selected = false
 	u.wonAt = time.Time{}
 	u.winBannerUntil = time.Time{}
 	u.winScreen = false
 	u.pan = nil
-	return nil
 }
 
 func (u *UI) replayImage() error {
-	return u.startImage(u.imagePath)
+	if err := u.Session.Replay(); err != nil {
+		return err
+	}
+	u.resetAfterSessionAction()
+	return nil
 }
 
 func (u *UI) nextImage() error {
-	if len(u.images) == 0 {
-		return fmt.Errorf("no images available for next image")
+	if err := u.Session.Next(); err != nil {
+		return err
 	}
-	index := u.imageIndex + 1
-	if index < 0 || index >= len(u.images) {
-		index = 0
-	}
-	return u.startImage(u.images[index])
+	u.resetAfterSessionAction()
+	return nil
 }
 
 func (u *UI) handleClassicSelection(x, y int) {
@@ -470,13 +399,13 @@ func (u *UI) Update() error {
 	nPressed := ebiten.IsKeyPressed(ebiten.KeyN)
 	if nPressed && !u.nWasPressed {
 		u.nWasPressed = true
-		log.Printf("key N pressed; win screen active=%t; current image=%q index=%d/%d", u.winScreen, u.imagePath, u.imageIndex, len(u.images))
+		log.Printf("key N pressed; win screen active=%t; current image=%q index=%d/%d", u.winScreen, u.Session.ImagePath(), u.Session.ImageIndex(), u.Session.ImageCount())
 		if u.winScreen {
 			if err := u.nextImage(); err != nil {
 				log.Printf("next image failed: %v", err)
 				return err
 			}
-			log.Printf("next image started: %q", u.imagePath)
+			log.Printf("next image started: %q", u.Session.ImagePath())
 			return nil
 		}
 		log.Printf("key N ignored because the win screen is inactive")
@@ -488,13 +417,13 @@ func (u *UI) Update() error {
 	rPressed := ebiten.IsKeyPressed(ebiten.KeyR)
 	if rPressed && !u.rWasPressed {
 		u.rWasPressed = true
-		log.Printf("key R pressed; win screen active=%t; current image=%q", u.winScreen, u.imagePath)
+		log.Printf("key R pressed; win screen active=%t; current image=%q", u.winScreen, u.Session.ImagePath())
 		if u.winScreen {
 			if err := u.replayImage(); err != nil {
 				log.Printf("replay failed: %v", err)
 				return err
 			}
-			log.Printf("replay started: %q", u.imagePath)
+			log.Printf("replay started: %q", u.Session.ImagePath())
 			return nil
 		}
 		log.Printf("key R ignored because the win screen is inactive")

@@ -1,0 +1,81 @@
+// Package session manages the engine-independent lifecycle of a puzzle game.
+package session
+
+import (
+	"fmt"
+	"path/filepath"
+
+	"puzzle/catalog"
+	"puzzle/core"
+)
+
+// Session owns the current puzzle and the image catalog used for replay and cycling.
+type Session struct {
+	play      *core.Play
+	catalog   *catalog.Catalog
+	imagePath string
+	rows      int
+	cols      int
+	mode      core.GameType
+}
+
+// New creates a session for the selected image and image directory.
+func New(imagePath, imageDir string, rows, cols int, mode core.GameType) (*Session, error) {
+	absolutePath, err := filepath.Abs(imagePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve image path %q: %w", imagePath, err)
+	}
+	catalog, err := catalog.Load(imageDir)
+	if err != nil {
+		return nil, err
+	}
+	play, err := core.NewPlayWithMode(filepath.Clean(absolutePath), rows, cols, mode)
+	if err != nil {
+		return nil, err
+	}
+	return &Session{play: play, catalog: catalog, imagePath: filepath.Clean(absolutePath), rows: rows, cols: cols, mode: mode}, nil
+}
+
+// Play returns the current puzzle state.
+func (s *Session) Play() *core.Play {
+	return s.play
+}
+
+// ImagePath returns the full path of the current image.
+func (s *Session) ImagePath() string {
+	return s.imagePath
+}
+
+// ImageIndex returns the current image's index in the catalog.
+func (s *Session) ImageIndex() int {
+	return s.catalog.Index(s.imagePath)
+}
+
+// ImageCount returns the number of images in the catalog.
+func (s *Session) ImageCount() int {
+	return len(s.catalog.Images())
+}
+
+// Replay starts a fresh puzzle using the current image.
+func (s *Session) Replay() error {
+	return s.start(s.imagePath)
+}
+
+// Next starts a fresh puzzle using the next cataloged image.
+func (s *Session) Next() error {
+	path, err := s.catalog.Next(s.imagePath)
+	if err != nil {
+		return err
+	}
+	return s.start(path)
+}
+
+func (s *Session) start(path string) error {
+	play, err := core.NewPlayWithMode(path, s.rows, s.cols, s.mode)
+	if err != nil {
+		return err
+	}
+	s.play = play
+	s.imagePath = path
+	return nil
+}
