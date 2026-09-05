@@ -1,9 +1,13 @@
+// Package core provides the core logic and data structures for the puzzle game.
 package core
 
 import (
 	"fmt"
 	"image"
+
+	// Register JPEGimage formats
 	_ "image/jpeg"
+	// Register PNG image format
 	_ "image/png"
 	"math/rand"
 	"os"
@@ -18,13 +22,17 @@ const (
 	maxBoardSize = 15
 )
 
+// GameType represents the type of puzzle game, either slider or classic.
 type GameType string
 
 const (
-	SliderMode  GameType = "slider"
+	// SliderMode represents the sliding puzzle game mode.
+	SliderMode GameType = "slider"
+	// ClassicMode represents the classic puzzle game mode.
 	ClassicMode GameType = "classic"
 )
 
+// NormalizeGameType converts a string representation of the game mode into a GameType value.
 func NormalizeGameType(mode string) (GameType, error) {
 	switch mode {
 	case string(SliderMode), "":
@@ -36,6 +44,7 @@ func NormalizeGameType(mode string) (GameType, error) {
 	}
 }
 
+// DefaultSolvedTable generates a solved table for the sliding puzzle game mode.
 func DefaultSolvedTable(rows, cols int) [][]int {
 	board := make([][]int, rows)
 	value := 1
@@ -53,6 +62,7 @@ func DefaultSolvedTable(rows, cols int) [][]int {
 	return board
 }
 
+// DefaultClassicTable generates a solved table for the classic puzzle game mode.
 func DefaultClassicTable(rows, cols int) [][]int {
 	board := make([][]int, rows)
 	value := 1
@@ -73,6 +83,7 @@ func normalizeBoardSize(n int) (int, error) {
 	return n, nil
 }
 
+// Play represents the state of a puzzle game, including the board, image, and game mode.
 type Play struct {
 	Rows     int
 	Cols     int
@@ -121,6 +132,7 @@ func genAssets(name string, rows, cols int) (img image.Image, tiles []image.Imag
 	return img, tiles, size, tileSize, nil
 }
 
+// NewPlay creates a new Play instance with the default board size (minimum board size) and the specified image.
 func NewPlay(s string) *Play {
 	p, err := NewPlayWithSize(s, minBoardSize, minBoardSize)
 	if err != nil {
@@ -129,10 +141,12 @@ func NewPlay(s string) *Play {
 	return p
 }
 
+// NewPlayWithSize creates a new Play instance with the specified board size and the specified image.
 func NewPlayWithSize(imagePath string, rows, cols int) (*Play, error) {
 	return NewPlayWithMode(imagePath, rows, cols, SliderMode)
 }
 
+// NewPlayWithMode creates a new Play instance with the specified board size, image, and game mode.
 func NewPlayWithMode(imagePath string, rows, cols int, mode GameType) (*Play, error) {
 	mode, err := NormalizeGameType(string(mode))
 	if err != nil {
@@ -174,6 +188,7 @@ func NewPlayWithMode(imagePath string, rows, cols int, mode GameType) (*Play, er
 	}, nil
 }
 
+// HasEmptySlot checks if the play has an empty slot on the board.
 func (p *Play) HasEmptySlot() bool {
 	if p == nil || p.EmptyRow < 0 || p.EmptyCol < 0 || p.EmptyRow >= p.Rows || p.EmptyCol >= p.Cols {
 		return false
@@ -181,10 +196,12 @@ func (p *Play) HasEmptySlot() bool {
 	return p.Table[p.EmptyRow][p.EmptyCol] == 0
 }
 
+// IsWin checks if the current board state is a winning state.
 func (p *Play) IsWin() bool {
 	return isSolvedBoard(p.Table, p.Mode)
 }
 
+// SwapTiles swaps the tiles at the specified source and destination positions.
 func (p *Play) SwapTiles(srcRow, srcCol, dstRow, dstCol int) error {
 	if srcRow < 0 || srcRow >= p.Rows || srcCol < 0 || srcCol >= p.Cols {
 		return fmt.Errorf("source tile position out of bounds")
@@ -206,6 +223,7 @@ func (p *Play) SwapTiles(srcRow, srcCol, dstRow, dstCol int) error {
 	return nil
 }
 
+// SwapWithEmpty swaps the tile at the specified position with the empty slot.
 func (p *Play) SwapWithEmpty(row, col int) error {
 	if row < 0 || row >= p.Rows || col < 0 || col >= p.Cols {
 		return fmt.Errorf("tile position out of bounds")
@@ -222,6 +240,7 @@ func (p *Play) SwapWithEmpty(row, col int) error {
 	return nil
 }
 
+// Up moves the empty slot up by one position, swapping it with the adjacent tile.
 func (p *Play) Up() error {
 	if p.EmptyRow == 0 {
 		return fmt.Errorf("can't move up")
@@ -233,6 +252,7 @@ func (p *Play) Up() error {
 	return nil
 }
 
+// Down moves the empty slot down by one position, swapping it with the adjacent tile.
 func (p *Play) Down() error {
 	if p.EmptyRow == p.Rows-1 {
 		return fmt.Errorf("can't move down")
@@ -244,6 +264,7 @@ func (p *Play) Down() error {
 	return nil
 }
 
+// Left moves the empty slot left by one position, swapping it with the adjacent tile.
 func (p *Play) Left() error {
 	if p.EmptyCol == 0 {
 		return fmt.Errorf("can't move left")
@@ -255,6 +276,7 @@ func (p *Play) Left() error {
 	return nil
 }
 
+// Right moves the empty slot right by one position, swapping it with the adjacent tile.
 func (p *Play) Right() error {
 	if p.EmptyCol == p.Cols-1 {
 		return fmt.Errorf("can't move right")

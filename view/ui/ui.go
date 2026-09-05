@@ -1,3 +1,4 @@
+// Package ui provides the user interface implementation for the puzzle game using Ebiten.
 package ui
 
 import (
@@ -5,7 +6,10 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+
+	// Import JPEG image formats for decoding.
 	_ "image/jpeg"
+	// Import PNG image format for decoding.
 	_ "image/png"
 	"log"
 	"math"
@@ -45,15 +49,21 @@ type pan struct {
 	originX, originY int
 }
 
+// ScaleMode represents the mode used to scale images within the UI.
 type ScaleMode string
 
 const (
-	ScaleFit    ScaleMode = "fit"
-	ScaleWidth  ScaleMode = "width"
+	// ScaleFit represents the scale mode where the image fits within the layout while maintaining its aspect ratio.
+	ScaleFit ScaleMode = "fit"
+	// ScaleWidth represents the scale mode where the image is scaled to fit the layout width while maintaining its aspect ratio.
+	ScaleWidth ScaleMode = "width"
+	// ScaleHeight represents the scale mode where the image is scaled to fit the layout height while maintaining its aspect ratio.
 	ScaleHeight ScaleMode = "height"
-	ScaleNone   ScaleMode = "none"
+	// ScaleNone represents the scale mode where the image is not scaled.
+	ScaleNone ScaleMode = "none"
 )
 
+// NormalizeScaleMode converts a string representation of the scale mode into a ScaleMode value.
 func NormalizeScaleMode(mode string) (ScaleMode, error) {
 	switch mode {
 	case "", string(ScaleFit):
@@ -96,18 +106,22 @@ type UI struct {
 	rWasPressed    bool
 }
 
+// NewUIWithSize creates a new UI instance with the specified image path and board size, using the default game mode (slider).
 func NewUIWithSize(imagePath string, rows, cols int) (*UI, error) {
 	return NewUIWithGame(imagePath, rows, cols, core.SliderMode)
 }
 
+// NewUIWithGame creates a new UI instance with the specified image path, board size, and game mode, using the default scale mode (fit).
 func NewUIWithGame(imagePath string, rows, cols int, mode core.GameType) (*UI, error) {
 	return NewUIWithGameAndScale(imagePath, rows, cols, mode, string(ScaleFit))
 }
 
+// NewUIWithGameAndScale creates a new UI instance with the specified image path, board size, game mode, and scale mode, using the default image directory ("assets").
 func NewUIWithGameAndScale(imagePath string, rows, cols int, mode core.GameType, scaleMode string) (*UI, error) {
 	return NewUIWithGameAndScaleAndImageDir(imagePath, rows, cols, mode, scaleMode, "assets")
 }
 
+// NewUIWithGameAndScaleAndImageDir creates a new UI instance with the specified image path, board size, game mode, scale mode, and image directory.
 func NewUIWithGameAndScaleAndImageDir(imagePath string, rows, cols int, mode core.GameType, scaleMode, imageDir string) (*UI, error) {
 	p, err := core.NewPlayWithMode(imagePath, rows, cols, mode)
 	if err != nil {
@@ -623,6 +637,7 @@ func (u *UI) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight 
 	return screenWidth, screenHeight
 }
 
+// Render initializes and runs the game window, setting the appropriate screen size and title.
 func (u *UI) Render() {
 	screenWidth, screenHeight := u.Layout(0, 0)
 	ebiten.SetWindowSize(screenWidth, screenHeight)
@@ -647,19 +662,3 @@ func loadImage(name string) *ebiten.Image {
 
 	return ebiten.NewImageFromImage(img)
 }
-
-// func loadMainImage(name string) *ebiten.Image {
-// 	path := filepath.Join("assets", fmt.Sprintf("%s.png", name))
-// 	f, err := os.Open(path)
-// 	if err != nil {
-// 		panic(err)
-// 	}
-// 	defer f.Close()
-
-// 	img, _, err := image.Decode(f)
-// 	if err != nil {
-// 		panic(err)
-// 	}
-
-// 	return ebiten.NewImageFromImage(img)
-// }

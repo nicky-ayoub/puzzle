@@ -1,3 +1,4 @@
+// Package main provides the entry point for the puzzle game application, handling command-line arguments and initializing the game UI.
 package main
 
 import (
