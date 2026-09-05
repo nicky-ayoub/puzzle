@@ -1,0 +1,146 @@
+# Puzzle UX Roadmap
+
+This roadmap tracks gameplay and usability improvements. Work from the top down unless a later item is needed to support an earlier one.
+
+## Current Baseline
+
+- [x] Configurable image path through `--image`
+- [x] Configurable board size through `--rows`, `--cols`, and `--size`
+- [x] Slider and classic game modes
+- [x] Classic-mode tile selection and visual highlight
+- [x] Aspect-ratio-preserving image scaling
+- [x] F11 fullscreen toggle
+- [x] Post-win replay and next-image actions
+- [ ] In-game image selection
+
+## Priority 1: Replayability
+
+### 1. Post-win action menu
+
+- [x] Replace the passive solved-image screen with an interactive result screen.
+- [x] Show `Next image` and `Replay` actions.
+- [ ] Add a `Quit` action to the result screen.
+- [ ] Show the final move count and elapsed time when those systems exist.
+- [x] Allow keyboard and mouse selection.
+
+**Done when:** A player can solve a puzzle and immediately start another puzzle without restarting the application.
+
+### 2. In-game image picker
+
+- [ ] Discover or register the available images.
+- [ ] Display image thumbnails or a simple image list.
+- [ ] Allow selecting an image before starting a puzzle.
+- [ ] Allow changing images from the post-win and pause menus.
+- [ ] Keep `--image` as a useful default/automation option.
+
+**Done when:** A player can choose among the bundled images without using the command line.
+
+### 3. Restart and next-image shortcuts
+
+- [ ] `R` restarts the current image with a fresh board.
+- [ ] `N` starts the next image.
+- [ ] `Escape` opens the pause/menu screen.
+- [ ] Clear selection and reset timers when starting a new board.
+
+**Done when:** Players can recover from a poor shuffle or move to a new image with one obvious key.
+
+## Priority 2: Core Playability
+
+### 4. Mouse controls for slider mode
+
+- [ ] Click an adjacent tile to move it into the empty slot.
+- [ ] Support mouse dragging or swiping across the board.
+- [ ] Preserve keyboard controls.
+- [ ] Reject non-adjacent clicks with visible feedback.
+
+**Done when:** A desktop player can complete slider mode without a keyboard or touch screen.
+
+### 5. Move counter and timer
+
+- [ ] Count valid slider moves and classic swaps.
+- [ ] Start the timer on the first player action.
+- [ ] Stop the timer on completion and pause it in menus.
+- [ ] Display moves and elapsed time during play.
+
+**Done when:** Players can understand and compare their performance.
+
+### 6. Pause and menu overlay
+
+- [ ] Add Resume, Restart, Choose Image, and Quit actions.
+- [ ] Pause the timer and input while the menu is open.
+- [ ] Make the menu usable with keyboard, mouse, and touch.
+
+**Done when:** The player can safely pause or change game settings without closing the application.
+
+### 7. Difficulty presets
+
+- [ ] Add presets such as Easy (`3x3`), Normal (`4x4`), Hard (`5x5`), and Expert (`6x6`).
+- [ ] Expose presets in the in-game menu.
+- [ ] Keep explicit row/column command-line options for advanced use.
+- [ ] Ensure every generated slider board is solvable.
+
+**Done when:** New players can choose a difficulty without knowing board-size flags.
+
+## Priority 3: Guidance and Feedback
+
+### 8. Reference-image toggle
+
+- [ ] Add a small completed-image preview.
+- [ ] Allow holding `Space` or toggling the preview from the menu.
+- [ ] Keep the preview from obscuring the board.
+- [ ] Scale the preview without distorting the image.
+
+**Done when:** Players can reference the original image while solving.
+
+### 9. Invalid-move feedback
+
+- [ ] Give feedback when a slider move is impossible.
+- [ ] Give feedback when a classic selection is invalid.
+- [ ] Use a short visual response first; make sound optional.
+- [ ] Avoid blocking input or changing the board on invalid actions.
+
+**Done when:** Every rejected action gives a clear indication that the input was received.
+
+### 10. Stronger selection and focus feedback
+
+- [ ] Keep the selected classic tile clearly outlined.
+- [ ] Show a prompt after the first selection.
+- [ ] Add a brief swap animation or transition.
+- [ ] Ensure the highlight remains correct when the board is scaled.
+
+**Done when:** Players can always tell which tile is selected and what the next action should be.
+
+## Priority 4: Polish
+
+### 11. Animation and sound
+
+- [ ] Animate slider movement and classic swaps.
+- [ ] Add optional tile, selection, and completion sounds.
+- [ ] Add a setting to disable audio.
+- [ ] Keep animations short and skippable.
+
+**Done when:** Actions feel responsive and rewarding without slowing down repeated play.
+
+### 12. Best-score tracking
+
+- [ ] Store best time and move count per image, mode, and board size.
+- [ ] Display personal bests on the result screen.
+- [ ] Keep storage local to the player.
+- [ ] Handle missing or corrupt score data gracefully.
+
+**Done when:** Players have a reason to replay completed images and improve their performance.
+
+## Suggested Implementation Order
+
+1. Post-win action menu
+2. In-game image picker
+3. Restart and next-image shortcuts
+4. Mouse controls for slider mode
+5. Move counter and timer
+6. Pause/menu overlay
+7. Difficulty presets
+8. Reference-image toggle
+9. Invalid-move feedback
+10. Stronger selection and focus feedback
+11. Animation and sound
+12. Best-score tracking

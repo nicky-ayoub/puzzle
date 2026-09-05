@@ -11,16 +11,29 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"puzzle/core"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
 //go:embed assets/*
 var assets embed.FS
+
+var bundledImages = []string{
+	"assets/one.png",
+	"assets/two.png",
+	"assets/three.png",
+	"assets/four.png",
+	"assets/15375910_004_a6c2.jpg",
+	"assets/42937838_004_71ce.jpg",
+	"assets/42937838_005_71ce.jpg",
+	"assets/44616140_001_1d8a.jpg",
+}
 
 // distance between points a and b.
 func distance(xa, ya, xb, yb int) float64 {
@@ -67,8 +80,10 @@ func NormalizeScaleMode(mode string) (ScaleMode, error) {
 
 // UI implements ebiten.UI interface.
 type UI struct {
-	Play      *core.Play
-	ScaleMode ScaleMode
+	Play       *core.Play
+	ScaleMode  ScaleMode
+	imagePath  string
+	imageIndex int
 
 	touchIDs []ebiten.TouchID
 	touches  map[ebiten.TouchID]*touch
@@ -100,7 +115,51 @@ func NewUIWithGameAndScale(imagePath string, rows, cols int, mode core.GameType,
 	if err != nil {
 		return nil, err
 	}
-	return &UI{Play: p, ScaleMode: normalizedScaleMode, touches: map[ebiten.TouchID]*touch{}, lastTouchTime: time.Time{}}, nil
+	return &UI{
+		Play:          p,
+		ScaleMode:     normalizedScaleMode,
+		imagePath:     imagePath,
+		imageIndex:    bundledImageIndex(imagePath),
+		touches:       map[ebiten.TouchID]*touch{},
+		lastTouchTime: time.Time{},
+	}, nil
+}
+
+func bundledImageIndex(path string) int {
+	key := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	for index, bundledPath := range bundledImages {
+		bundledKey := strings.TrimSuffix(filepath.Base(bundledPath), filepath.Ext(bundledPath))
+		if key == bundledKey {
+			return index
+		}
+	}
+	return -1
+}
+
+func (u *UI) startImage(path string) error {
+	play, err := core.NewPlayWithMode(path, u.Play.Rows, u.Play.Cols, u.Play.Mode)
+	if err != nil {
+		return err
+	}
+	u.Play = play
+	u.imagePath = path
+	u.imageIndex = bundledImageIndex(path)
+	u.selected = false
+	u.wonAt = time.Time{}
+	u.pan = nil
+	return nil
+}
+
+func (u *UI) replayImage() error {
+	return u.startImage(u.imagePath)
+}
+
+func (u *UI) nextImage() error {
+	index := u.imageIndex + 1
+	if index < 0 || index >= len(bundledImages) {
+		index = 0
+	}
+	return u.startImage(bundledImages[index])
 }
 
 func (u *UI) handleClassicSelection(x, y int) {
@@ -288,6 +347,50 @@ func (u *UI) boardGeometry(screenWidth, screenHeight int) (boardX, boardY, board
 	return
 }
 
+const (
+	winActionNext   = "next"
+	winActionReplay = "replay"
+)
+
+func (u *UI) winActionAt(x, y int) string {
+	screenWidth, screenHeight := u.Layout(0, 0)
+	buttonWidth := 180
+	buttonHeight := 50
+	buttonY := screenHeight/2 + 80
+	if y < buttonY || y > buttonY+buttonHeight {
+		return ""
+	}
+	if x >= screenWidth/2-buttonWidth-20 && x <= screenWidth/2-20 {
+		return winActionNext
+	}
+	if x >= screenWidth/2+20 && x <= screenWidth/2+buttonWidth+20 {
+		return winActionReplay
+	}
+	return ""
+}
+
+func (u *UI) updateWinActions() error {
+	if inpututil.IsKeyJustPressed(ebiten.KeyN) {
+		return u.nextImage()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+		return u.replayImage()
+	}
+	if time.Since(u.wonAt) < 3*time.Second {
+		return nil
+	}
+	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
+		x, y := ebiten.CursorPosition()
+		switch u.winActionAt(x, y) {
+		case winActionNext:
+			return u.nextImage()
+		case winActionReplay:
+			return u.replayImage()
+		}
+	}
+	return nil
+}
+
 func abs(x int) int {
 	if x < 0 {
 		return -x
@@ -312,7 +415,7 @@ func (u *UI) Update() error {
 		if u.wonAt.IsZero() {
 			u.wonAt = time.Now()
 		}
-		return nil
+		return u.updateWinActions()
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyDown) {
 		if u.Play.Mode == core.ClassicMode {
@@ -365,6 +468,9 @@ func (u *UI) Draw(screen *ebiten.Image) {
 		op.GeoM.Scale(scale, scale)
 		op.GeoM.Translate(boardX, boardY)
 		screen.DrawImage(full, op)
+		if time.Since(u.wonAt) >= 3*time.Second {
+			u.drawWinActions(screen, screenWidth, screenHeight)
+		}
 		return
 	}
 
@@ -412,6 +518,21 @@ func (u *UI) Draw(screen *ebiten.Image) {
 			}
 		}
 	}
+}
+
+func (u *UI) drawWinActions(screen *ebiten.Image, screenWidth, screenHeight int) {
+	buttonWidth := 180
+	buttonHeight := 50
+	buttonY := screenHeight/2 + 80
+	nextX := screenWidth/2 - buttonWidth - 20
+	replayX := screenWidth/2 + 20
+
+	ebitenutil.DrawRect(screen, 0, 0, float64(screenWidth), float64(screenHeight), color.RGBA{A: 150})
+	ebitenutil.DebugPrintAt(screen, "Puzzle solved!", screenWidth/2-70, screenHeight/2-50)
+	ebitenutil.DrawRect(screen, float64(nextX), float64(buttonY), float64(buttonWidth), float64(buttonHeight), color.RGBA{R: 45, G: 120, B: 75, A: 255})
+	ebitenutil.DrawRect(screen, float64(replayX), float64(buttonY), float64(buttonWidth), float64(buttonHeight), color.RGBA{R: 55, G: 90, B: 150, A: 255})
+	ebitenutil.DebugPrintAt(screen, "N  Next image", nextX+35, buttonY+20)
+	ebitenutil.DebugPrintAt(screen, "R  Replay", replayX+50, buttonY+20)
 }
 
 // Layout takes the outside size (e.u., the window size) and returns the (logical) screen size.
