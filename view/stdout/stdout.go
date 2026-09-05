@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"puzzle/config"
 	"puzzle/core"
 )
 
@@ -27,7 +28,7 @@ type Stdout struct {
 
 // NewStdout creates a new Stdout instance with the default board size (5x5) and image "one".
 func NewStdout() *Stdout {
-	p, err := core.NewPlayWithSize("one", 5, 5)
+	p, err := core.NewPlayWithSize(config.DefaultImagePath, config.DefaultRows, config.DefaultCols)
 	if err != nil {
 		panic(err)
 	}
@@ -36,7 +37,7 @@ func NewStdout() *Stdout {
 
 // NewStdoutWithSize creates a new Stdout instance with the specified board size and image "one".
 func NewStdoutWithSize(rows, cols int) (*Stdout, error) {
-	p, err := core.NewPlayWithSize("one", rows, cols)
+	p, err := core.NewPlayWithSize(config.DefaultImagePath, rows, cols)
 	if err != nil {
 		return nil, err
 	}

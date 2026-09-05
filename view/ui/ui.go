@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"puzzle/config"
 	"puzzle/core"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -113,16 +114,20 @@ func NewUIWithSize(imagePath string, rows, cols int) (*UI, error) {
 
 // NewUIWithGame creates a new UI instance with the specified image path, board size, and game mode, using the default scale mode (fit).
 func NewUIWithGame(imagePath string, rows, cols int, mode core.GameType) (*UI, error) {
-	return NewUIWithGameAndScale(imagePath, rows, cols, mode, string(ScaleFit))
+	return NewUIWithGameAndScale(imagePath, rows, cols, mode, config.DefaultScale)
 }
 
 // NewUIWithGameAndScale creates a new UI instance with the specified image path, board size, game mode, and scale mode, using the default image directory ("assets").
 func NewUIWithGameAndScale(imagePath string, rows, cols int, mode core.GameType, scaleMode string) (*UI, error) {
-	return NewUIWithGameAndScaleAndImageDir(imagePath, rows, cols, mode, scaleMode, "assets")
+	return NewUIWithGameAndScaleAndImageDir(imagePath, rows, cols, mode, scaleMode, config.DefaultImageDir)
 }
 
 // NewUIWithGameAndScaleAndImageDir creates a new UI instance with the specified image path, board size, game mode, scale mode, and image directory.
 func NewUIWithGameAndScaleAndImageDir(imagePath string, rows, cols int, mode core.GameType, scaleMode, imageDir string) (*UI, error) {
+	imagePath, err := absoluteImagePath(imagePath)
+	if err != nil {
+		return nil, err
+	}
 	p, err := core.NewPlayWithMode(imagePath, rows, cols, mode)
 	if err != nil {
 		return nil, err
@@ -161,17 +166,31 @@ func discoverImages(imageDir string) ([]string, error) {
 		if extension != ".png" && extension != ".jpg" && extension != ".jpeg" {
 			continue
 		}
-		images = append(images, filepath.Join(imageDir, entry.Name()))
+		path, err := filepath.Abs(filepath.Join(imageDir, entry.Name()))
+		if err != nil {
+			return nil, fmt.Errorf("failed to resolve image path %q: %w", entry.Name(), err)
+		}
+		images = append(images, filepath.Clean(path))
 	}
 	sort.Strings(images)
 	return images, nil
 }
 
+func absoluteImagePath(path string) (string, error) {
+	absolutePath, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve image path %q: %w", path, err)
+	}
+	return filepath.Clean(absolutePath), nil
+}
+
 func imageIndex(path string, images []string) int {
-	key := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	key, err := absoluteImagePath(path)
+	if err != nil {
+		return -1
+	}
 	for index, imagePath := range images {
-		imageKey := strings.TrimSuffix(filepath.Base(imagePath), filepath.Ext(imagePath))
-		if key == imageKey {
+		if key == filepath.Clean(imagePath) {
 			return index
 		}
 	}
@@ -179,6 +198,10 @@ func imageIndex(path string, images []string) int {
 }
 
 func (u *UI) startImage(path string) error {
+	path, err := absoluteImagePath(path)
+	if err != nil {
+		return err
+	}
 	play, err := core.NewPlayWithMode(path, u.Play.Rows, u.Play.Cols, u.Play.Mode)
 	if err != nil {
 		return err
@@ -310,35 +333,19 @@ func (u *UI) resolveTouches() {
 
 		switch {
 		case deltaX > 0 && abs(deltaX) >= abs(deltaY) && released:
-			if u.Play.Mode == core.ClassicMode {
-				if u.Play.EmptyCol > 0 {
-					u.Play.SwapWithEmpty(u.Play.EmptyRow, u.Play.EmptyCol-1)
-				}
-			} else {
+			if u.Play.Mode != core.ClassicMode {
 				u.Play.Left()
 			}
 		case deltaX < 0 && abs(deltaX) >= abs(deltaY) && released:
-			if u.Play.Mode == core.ClassicMode {
-				if u.Play.EmptyCol < u.Play.Cols-1 {
-					u.Play.SwapWithEmpty(u.Play.EmptyRow, u.Play.EmptyCol+1)
-				}
-			} else {
+			if u.Play.Mode != core.ClassicMode {
 				u.Play.Right()
 			}
 		case deltaY > 0 && abs(deltaY) >= abs(deltaX) && released:
-			if u.Play.Mode == core.ClassicMode {
-				if u.Play.EmptyRow < u.Play.Rows-1 {
-					u.Play.SwapWithEmpty(u.Play.EmptyRow+1, u.Play.EmptyCol)
-				}
-			} else {
+			if u.Play.Mode != core.ClassicMode {
 				u.Play.Up()
 			}
 		case deltaY < 0 && abs(deltaY) >= abs(deltaX) && released:
-			if u.Play.Mode == core.ClassicMode {
-				if u.Play.EmptyRow > 0 {
-					u.Play.SwapWithEmpty(u.Play.EmptyRow-1, u.Play.EmptyCol)
-				}
-			} else {
+			if u.Play.Mode != core.ClassicMode {
 				u.Play.Down()
 			}
 		}

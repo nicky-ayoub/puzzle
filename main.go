@@ -7,18 +7,19 @@ import (
 	"os"
 	"strconv"
 
+	"puzzle/config"
 	"puzzle/core"
 	"puzzle/view/ui"
 )
 
 func resolveBoardSize() (string, string, int, int, string, string, error) {
-	imagePath := flag.String("image", "assets/one.png", "path to the image file")
-	imageDir := flag.String("image-dir", "assets", "folder containing images for Next image")
-	rows := flag.Int("rows", 5, "board rows (3..15)")
-	cols := flag.Int("cols", 5, "board cols (3..15)")
+	imagePath := flag.String("image", config.DefaultImagePath, "path to the image file")
+	imageDir := flag.String("image-dir", config.DefaultImageDir, "folder containing images for Next image")
+	rows := flag.Int("rows", config.DefaultRows, "board rows (3..15)")
+	cols := flag.Int("cols", config.DefaultCols, "board cols (3..15)")
 	size := flag.Int("size", 0, "square board size (3..15) - overrides rows and cols when > 0")
-	gameType := flag.String("game", "slider", "game type: slider or classic")
-	scaleMode := flag.String("scale", "fit", "image scaling: fit, width, height, or none")
+	gameType := flag.String("game", config.DefaultGame, "game type: slider or classic")
+	scaleMode := flag.String("scale", config.DefaultScale, "image scaling: fit, width, height, or none")
 	flag.Parse()
 
 	if *size > 0 {

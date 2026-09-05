@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"puzzle/config"
+
 	"github.com/golangFame/imageslicer"
 )
 
@@ -99,7 +101,7 @@ type Play struct {
 
 func resolveImagePath(name string) string {
 	if name == "" {
-		return "assets/one.png"
+		return config.DefaultImagePath
 	}
 	if strings.Contains(name, "/") || filepath.Ext(name) != "" {
 		return name
