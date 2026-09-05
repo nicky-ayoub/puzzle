@@ -1,6 +1,14 @@
-build:
-	@cp "$(GOROOT)/misc/wasm/wasm_exec.js" ./docs/wasm_exec.js
-	@env GOOS=js GOARCH=wasm go build -o ./docs/game.wasm ./
+.PHONY: build format lint test
 
-start:
-	@go run ./server/main.go
+build:
+	go build ./...
+
+format:
+	gofmt -w $$(find . -type f -name '*.go' -not -path './vendor/*')
+
+lint:
+	go vet ./...
+	revive ./...
+
+test:
+	go test ./...

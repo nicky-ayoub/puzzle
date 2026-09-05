@@ -23,12 +23,4 @@ go run . --image assets/one.png --scale fit
 
 The same setting can be provided with `PUZZLE_SCALE`.
 
-
-## WASM
-
-To build to WASM just run `make build`:
-
-- The files you need to serve are inside `docs` folder
-- It is possible to test it locally by running `make start`. A file server will start at port `:8080`
-
 ![Game image](game.jpeg)
