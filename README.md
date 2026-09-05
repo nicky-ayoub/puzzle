@@ -23,4 +23,10 @@ go run . --image assets/one.png --scale fit
 
 The same setting can be provided with `PUZZLE_SCALE`.
 
+The `Next image` action reads supported image files from the top level of `assets/` by default. Use `--image-dir` to select another folder, or set `PUZZLE_IMAGE_DIR`:
+
+```sh
+go run . --image-dir /path/to/images
+```
+
 ![Game image](game.jpeg)

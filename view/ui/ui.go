@@ -11,6 +11,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -23,17 +24,6 @@ import (
 
 //go:embed assets/*
 var assets embed.FS
-
-var bundledImages = []string{
-	"assets/one.png",
-	"assets/two.png",
-	"assets/three.png",
-	"assets/four.png",
-	"assets/15375910_004_a6c2.jpg",
-	"assets/42937838_004_71ce.jpg",
-	"assets/42937838_005_71ce.jpg",
-	"assets/44616140_001_1d8a.jpg",
-}
 
 // distance between points a and b.
 func distance(xa, ya, xb, yb int) float64 {
@@ -80,10 +70,13 @@ func NormalizeScaleMode(mode string) (ScaleMode, error) {
 
 // UI implements ebiten.UI interface.
 type UI struct {
-	Play       *core.Play
-	ScaleMode  ScaleMode
-	imagePath  string
-	imageIndex int
+	Play         *core.Play
+	ScaleMode    ScaleMode
+	imagePath    string
+	imageIndex   int
+	images       []string
+	layoutWidth  int
+	layoutHeight int
 
 	touchIDs []ebiten.TouchID
 	touches  map[ebiten.TouchID]*touch
@@ -94,8 +87,9 @@ type UI struct {
 	selectedCol  int
 	selected     bool
 
-	lastTouchTime time.Time
-	wonAt         time.Time
+	lastTouchTime  time.Time
+	wonAt          time.Time
+	winBannerUntil time.Time
 }
 
 func NewUIWithSize(imagePath string, rows, cols int) (*UI, error) {
@@ -107,6 +101,10 @@ func NewUIWithGame(imagePath string, rows, cols int, mode core.GameType) (*UI, e
 }
 
 func NewUIWithGameAndScale(imagePath string, rows, cols int, mode core.GameType, scaleMode string) (*UI, error) {
+	return NewUIWithGameAndScaleAndImageDir(imagePath, rows, cols, mode, scaleMode, "assets")
+}
+
+func NewUIWithGameAndScaleAndImageDir(imagePath string, rows, cols int, mode core.GameType, scaleMode, imageDir string) (*UI, error) {
 	p, err := core.NewPlayWithMode(imagePath, rows, cols, mode)
 	if err != nil {
 		return nil, err
@@ -115,21 +113,47 @@ func NewUIWithGameAndScale(imagePath string, rows, cols int, mode core.GameType,
 	if err != nil {
 		return nil, err
 	}
+	images, err := discoverImages(imageDir)
+	if err != nil {
+		return nil, err
+	}
 	return &UI{
 		Play:          p,
 		ScaleMode:     normalizedScaleMode,
 		imagePath:     imagePath,
-		imageIndex:    bundledImageIndex(imagePath),
+		imageIndex:    imageIndex(imagePath, images),
+		images:        images,
 		touches:       map[ebiten.TouchID]*touch{},
 		lastTouchTime: time.Time{},
 	}, nil
 }
 
-func bundledImageIndex(path string) int {
+func discoverImages(imageDir string) ([]string, error) {
+	entries, err := os.ReadDir(imageDir)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read image directory %q: %w", imageDir, err)
+	}
+
+	images := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		extension := strings.ToLower(filepath.Ext(entry.Name()))
+		if extension != ".png" && extension != ".jpg" && extension != ".jpeg" {
+			continue
+		}
+		images = append(images, filepath.Join(imageDir, entry.Name()))
+	}
+	sort.Strings(images)
+	return images, nil
+}
+
+func imageIndex(path string, images []string) int {
 	key := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	for index, bundledPath := range bundledImages {
-		bundledKey := strings.TrimSuffix(filepath.Base(bundledPath), filepath.Ext(bundledPath))
-		if key == bundledKey {
+	for index, imagePath := range images {
+		imageKey := strings.TrimSuffix(filepath.Base(imagePath), filepath.Ext(imagePath))
+		if key == imageKey {
 			return index
 		}
 	}
@@ -143,9 +167,10 @@ func (u *UI) startImage(path string) error {
 	}
 	u.Play = play
 	u.imagePath = path
-	u.imageIndex = bundledImageIndex(path)
+	u.imageIndex = imageIndex(path, u.images)
 	u.selected = false
 	u.wonAt = time.Time{}
+	u.winBannerUntil = time.Time{}
 	u.pan = nil
 	return nil
 }
@@ -155,11 +180,14 @@ func (u *UI) replayImage() error {
 }
 
 func (u *UI) nextImage() error {
+	if len(u.images) == 0 {
+		return fmt.Errorf("no images available for next image")
+	}
 	index := u.imageIndex + 1
-	if index < 0 || index >= len(bundledImages) {
+	if index < 0 || index >= len(u.images) {
 		index = 0
 	}
-	return u.startImage(bundledImages[index])
+	return u.startImage(u.images[index])
 }
 
 func (u *UI) handleClassicSelection(x, y int) {
@@ -376,9 +404,6 @@ func (u *UI) updateWinActions() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
 		return u.replayImage()
 	}
-	if time.Since(u.wonAt) < 3*time.Second {
-		return nil
-	}
 	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
 		x, y := ebiten.CursorPosition()
 		switch u.winActionAt(x, y) {
@@ -413,7 +438,9 @@ func (u *UI) Update() error {
 	}
 	if u.Play.IsWin() {
 		if u.wonAt.IsZero() {
-			u.wonAt = time.Now()
+			now := time.Now()
+			u.wonAt = now
+			u.winBannerUntil = now.Add(3 * time.Second)
 		}
 		return u.updateWinActions()
 	}
@@ -453,10 +480,12 @@ func (u *UI) Draw(screen *ebiten.Image) {
 
 	if u.Play.IsWin() {
 		if u.wonAt.IsZero() {
-			u.wonAt = time.Now()
+			now := time.Now()
+			u.wonAt = now
+			u.winBannerUntil = now.Add(3 * time.Second)
 		}
 
-		if time.Since(u.wonAt) < 3*time.Second {
+		if time.Now().Before(u.winBannerUntil) {
 			screen.Clear()
 			img := loadImage("win")
 			screen.DrawImage(img, nil)
@@ -468,9 +497,7 @@ func (u *UI) Draw(screen *ebiten.Image) {
 		op.GeoM.Scale(scale, scale)
 		op.GeoM.Translate(boardX, boardY)
 		screen.DrawImage(full, op)
-		if time.Since(u.wonAt) >= 3*time.Second {
-			u.drawWinActions(screen, screenWidth, screenHeight)
-		}
+		u.drawWinActions(screen, screenWidth, screenHeight)
 		return
 	}
 
@@ -543,17 +570,18 @@ func (u *UI) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight 
 	}
 
 	if u.ScaleMode == ScaleNone {
-		return u.Play.Size.X + 80, u.Play.Size.Y + 80
-	}
-	if outsideWidth <= 0 || outsideHeight <= 0 {
-		outsideWidth, outsideHeight = ebiten.ScreenSizeInFullscreen()
-		if outsideWidth <= 0 || outsideHeight <= 0 {
-			return u.Play.Size.X + 80, u.Play.Size.Y + 80
+		screenWidth, screenHeight = u.Play.Size.X+80, u.Play.Size.Y+80
+	} else if outsideWidth <= 0 || outsideHeight <= 0 {
+		if u.layoutWidth > 0 && u.layoutHeight > 0 {
+			return u.layoutWidth, u.layoutHeight
 		}
+		screenWidth, screenHeight = u.Play.Size.X+80, u.Play.Size.Y+80
+	} else {
+		_, _, boardWidth, boardHeight, _ := u.boardGeometry(outsideWidth, outsideHeight)
+		screenWidth, screenHeight = int(boardWidth)+80, int(boardHeight)+80
 	}
-
-	_, _, boardWidth, boardHeight, _ := u.boardGeometry(outsideWidth, outsideHeight)
-	return int(boardWidth) + 80, int(boardHeight) + 80
+	u.layoutWidth, u.layoutHeight = screenWidth, screenHeight
+	return screenWidth, screenHeight
 }
 
 func (u *UI) Render() {
@@ -581,18 +609,18 @@ func loadImage(name string) *ebiten.Image {
 	return ebiten.NewImageFromImage(img)
 }
 
-func loadMainImage(name string) *ebiten.Image {
-	path := filepath.Join("assets", fmt.Sprintf("%s.png", name))
-	f, err := os.Open(path)
-	if err != nil {
-		panic(err)
-	}
-	defer f.Close()
+// func loadMainImage(name string) *ebiten.Image {
+// 	path := filepath.Join("assets", fmt.Sprintf("%s.png", name))
+// 	f, err := os.Open(path)
+// 	if err != nil {
+// 		panic(err)
+// 	}
+// 	defer f.Close()
 
-	img, _, err := image.Decode(f)
-	if err != nil {
-		panic(err)
-	}
+// 	img, _, err := image.Decode(f)
+// 	if err != nil {
+// 		panic(err)
+// 	}
 
-	return ebiten.NewImageFromImage(img)
-}
+// 	return ebiten.NewImageFromImage(img)
+// }

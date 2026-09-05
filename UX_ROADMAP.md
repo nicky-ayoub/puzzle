@@ -27,7 +27,7 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 ### 2. In-game image picker
 
-- [ ] Discover or register the available images.
+- [x] Discover available images from a configurable top-level folder.
 - [ ] Display image thumbnails or a simple image list.
 - [ ] Allow selecting an image before starting a puzzle.
 - [ ] Allow changing images from the post-win and pause menus.
