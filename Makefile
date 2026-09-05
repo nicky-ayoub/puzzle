@@ -1,14 +1,17 @@
-.PHONY: build format lint test
+.PHONY: build format lint test help
 
-build:
+build: ## Build all Go packages
 	go build ./...
 
-format:
+format: ## Format all Go source files with gofmt
 	gofmt -w $$(find . -type f -name '*.go' -not -path './vendor/*')
 
-lint:
+lint: ## Run go vet and revive
 	go vet ./...
 	revive ./...
 
-test:
+test: ## Run all Go tests
 	go test ./...
+
+help: ## List available make targets and their functions
+	@awk 'BEGIN {FS = ":.*##"; printf "Available targets:\n"} /^[a-zA-Z0-9_.-]+:.*##/ {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
