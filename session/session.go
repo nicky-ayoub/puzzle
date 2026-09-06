@@ -21,13 +21,19 @@ type Session struct {
 
 // New creates a session for the selected image and image directory.
 func New(imagePath, imageDir string, rows, cols int, mode core.GameType) (*Session, error) {
-	absolutePath, err := filepath.Abs(imagePath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to resolve image path %q: %w", imagePath, err)
-	}
 	catalog, err := catalog.Load(imageDir)
 	if err != nil {
 		return nil, err
+	}
+	if imagePath == "" {
+		imagePath, err = catalog.First()
+		if err != nil {
+			return nil, err
+		}
+	}
+	absolutePath, err := filepath.Abs(imagePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve image path %q: %w", imagePath, err)
 	}
 	play, err := core.NewPlayWithMode(filepath.Clean(absolutePath), rows, cols, mode)
 	if err != nil {

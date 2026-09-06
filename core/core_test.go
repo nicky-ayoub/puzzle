@@ -3,6 +3,7 @@ package core_test
 import (
 	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,20 @@ import (
 	"github.com/golangFame/imageslicer"
 	"github.com/stretchr/testify/assert"
 )
+
+func testImagePath(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "test.png")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if err := png.Encode(file, image.NewRGBA(image.Rect(0, 0, 30, 30))); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func Test_NewPlay_ReturnAValidPlay(t *testing.T) {
 	cwd, err := os.Getwd()
@@ -27,7 +42,7 @@ func Test_NewPlay_ReturnAValidPlay(t *testing.T) {
 		_ = os.Chdir(cwd)
 	})
 
-	p := core.NewPlay("one")
+	p := core.NewPlay(testImagePath(t))
 
 	assert.Equal(t, 3, p.Rows)
 	assert.Equal(t, 3, p.Cols)
@@ -50,7 +65,7 @@ func Test_NewPlayWithSize_AllowsValidSizes(t *testing.T) {
 		_ = os.Chdir(cwd)
 	})
 
-	p, err := core.NewPlayWithSize("one", 4, 4)
+	p, err := core.NewPlayWithSize(testImagePath(t), 4, 4)
 	assert.NoError(t, err)
 	assert.Equal(t, 4, p.Rows)
 	assert.Equal(t, 4, p.Cols)
@@ -99,7 +114,7 @@ func Test_NewPlayWithMode_ClassicUsesAllTilesWithoutEmptySlot(t *testing.T) {
 		_ = os.Chdir(cwd)
 	})
 
-	p, err := core.NewPlayWithMode("one", 3, 3, core.ClassicMode)
+	p, err := core.NewPlayWithMode(testImagePath(t), 3, 3, core.ClassicMode)
 	assert.NoError(t, err)
 	if err != nil {
 		return

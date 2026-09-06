@@ -285,7 +285,7 @@ func (u *UI) tileAtPoint(x, y int) (int, int, bool) {
 	if u.Play == nil {
 		return 0, 0, false
 	}
-	screenWidth, screenHeight := u.Layout(0, 0)
+	screenWidth, screenHeight := u.screenSize()
 	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
 	if float64(x) < boardX || float64(y) < boardY {
 		return 0, 0, false
@@ -336,7 +336,7 @@ const (
 )
 
 func (u *UI) winActionAt(x, y int) string {
-	screenWidth, screenHeight := u.Layout(0, 0)
+	screenWidth, screenHeight := u.screenSize()
 	buttonWidth := 180
 	buttonHeight := 50
 	buttonY := screenHeight/2 + 80
@@ -470,7 +470,7 @@ func (u *UI) Update() error {
 // Draw draws the UI screen.
 // Draw is called every frame (typically 1/60[s] for 60Hz display).
 func (u *UI) Draw(screen *ebiten.Image) {
-	screenWidth, screenHeight := u.Layout(0, 0)
+	screenWidth, screenHeight := screen.Bounds().Dx(), screen.Bounds().Dy()
 	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
 
 	if u.winScreen {
@@ -558,19 +558,19 @@ func (u *UI) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight 
 		return 800, 600
 	}
 
-	if u.ScaleMode == ScaleNone {
-		screenWidth, screenHeight = u.Play.Size.X+80, u.Play.Size.Y+80
-	} else if outsideWidth <= 0 || outsideHeight <= 0 {
-		if u.layoutWidth > 0 && u.layoutHeight > 0 {
-			return u.layoutWidth, u.layoutHeight
-		}
-		screenWidth, screenHeight = u.Play.Size.X+80, u.Play.Size.Y+80
-	} else {
-		_, _, boardWidth, boardHeight, _ := u.boardGeometry(outsideWidth, outsideHeight)
-		screenWidth, screenHeight = int(boardWidth)+80, int(boardHeight)+80
+	if outsideWidth <= 0 || outsideHeight <= 0 {
+		return u.screenSize()
 	}
+	screenWidth, screenHeight = outsideWidth, outsideHeight
 	u.layoutWidth, u.layoutHeight = screenWidth, screenHeight
 	return screenWidth, screenHeight
+}
+
+func (u *UI) screenSize() (screenWidth, screenHeight int) {
+	if u.layoutWidth > 0 && u.layoutHeight > 0 {
+		return u.layoutWidth, u.layoutHeight
+	}
+	return u.Play.Size.X + 80, u.Play.Size.Y + 80
 }
 
 // Render initializes and runs the game window, setting the appropriate screen size and title.

@@ -8,14 +8,16 @@ Puzzle game in Go
 
 ## Image scaling
 
-Large images are scaled without distortion. The default mode is `fit`, which keeps the complete board visible within the available screen area. Select another mode with `--scale`:
+Images are scaled without distortion and are never enlarged beyond their natural resolution. The default mode is `fit`, which keeps the complete board visible within the available screen area. Scaling is calculated from the current window or fullscreen viewport. Select another mode with `--scale`:
 
 - `fit`: fit the entire image within the available width and height
 - `width`: fit the image width and preserve its aspect ratio
 - `height`: fit the image height and preserve its aspect ratio
 - `none`: use the image's natural size
 
-For example:
+The scale modes only downscale images; upscaling is not supported yet. In fullscreen, `none` keeps the board at its natural size while the other modes fit the board to the viewport.
+
+When `--image` is omitted, the first supported image in the sorted `--image-dir` catalog is used. For example:
 
 ```sh
 go run . --image assets/one.png --scale fit

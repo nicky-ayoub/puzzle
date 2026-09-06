@@ -3,7 +3,7 @@ package config
 
 // Default values used when the caller does not provide explicit configuration.
 const (
-	DefaultImagePath = "assets/one.png"
+	DefaultImagePath = ""
 	DefaultImageDir  = "assets"
 	DefaultRows      = 5
 	DefaultCols      = 5

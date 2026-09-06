@@ -45,6 +45,14 @@ func (c *Catalog) Images() []string {
 	return append([]string(nil), c.images...)
 }
 
+// First returns the first image in the catalog.
+func (c *Catalog) First() (string, error) {
+	if len(c.images) == 0 {
+		return "", fmt.Errorf("no supported images available")
+	}
+	return c.images[0], nil
+}
+
 // Index returns the exact full-path index of path, or -1 when it is not cataloged.
 func (c *Catalog) Index(path string) int {
 	absolutePath, err := filepath.Abs(path)

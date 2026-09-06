@@ -4,11 +4,13 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 ## Current Baseline
 
-- [x] Configurable image path through `--image`
+- [x] Configurable image path through `--image`, with the first catalog image as the default
 - [x] Configurable board size through `--rows`, `--cols`, and `--size`
 - [x] Slider and classic game modes
 - [x] Classic-mode tile selection and visual highlight
 - [x] Aspect-ratio-preserving image scaling
+- [x] Viewport-based downscaling for windowed and fullscreen modes
+- [x] Natural-size rendering when upscaling is unavailable
 - [x] F11 fullscreen toggle
 - [x] Post-win replay and next-image actions
 - [ ] In-game image selection
@@ -111,6 +113,14 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 **Done when:** Players can always tell which tile is selected and what the next action should be.
 
 ## Priority 4: Polish
+
+### Scaling constraints
+
+- Images preserve their aspect ratio and are never upscaled beyond their natural resolution.
+- `fit`, `width`, and `height` only reduce image size to fit the current viewport.
+- `none` keeps the board at its natural size, including in fullscreen mode.
+- Scaling and input hit-testing use the same viewport geometry.
+- Upscaling is intentionally deferred until a future UX decision defines the preferred behavior.
 
 ### 11. Animation and sound
 
