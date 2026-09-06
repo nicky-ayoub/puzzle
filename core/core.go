@@ -87,16 +87,17 @@ func normalizeBoardSize(n int) (int, error) {
 
 // Play represents the state of a puzzle game, including the board, image, and game mode.
 type Play struct {
-	Rows     int
-	Cols     int
-	Table    [][]int
-	Tiles    []image.Image
-	Image    image.Image
-	Size     image.Point
-	TSize    image.Point
-	EmptyRow int
-	EmptyCol int
-	Mode     GameType
+	Rows      int
+	Cols      int
+	Table     [][]int
+	Tiles     []image.Image
+	Image     image.Image
+	Size      image.Point
+	TSize     image.Point
+	EmptyRow  int
+	EmptyCol  int
+	Mode      GameType
+	MoveCount int
 }
 
 func resolveImagePath(name string) string {
@@ -222,6 +223,7 @@ func (p *Play) SwapTiles(srcRow, srcCol, dstRow, dstCol int) error {
 	if p.Table[dstRow][dstCol] == 0 {
 		p.EmptyRow, p.EmptyCol = dstRow, dstCol
 	}
+	p.MoveCount++
 	return nil
 }
 
@@ -239,6 +241,7 @@ func (p *Play) SwapWithEmpty(row, col int) error {
 
 	p.Table[p.EmptyRow][p.EmptyCol], p.Table[row][col] = p.Table[row][col], p.Table[p.EmptyRow][p.EmptyCol]
 	p.EmptyRow, p.EmptyCol = row, col
+	p.MoveCount++
 	return nil
 }
 
@@ -250,6 +253,7 @@ func (p *Play) Up() error {
 
 	p.Table[p.EmptyRow][p.EmptyCol], p.Table[p.EmptyRow-1][p.EmptyCol] = p.Table[p.EmptyRow-1][p.EmptyCol], p.Table[p.EmptyRow][p.EmptyCol]
 	p.EmptyRow = p.EmptyRow - 1
+	p.MoveCount++
 
 	return nil
 }
@@ -262,6 +266,7 @@ func (p *Play) Down() error {
 
 	p.Table[p.EmptyRow][p.EmptyCol], p.Table[p.EmptyRow+1][p.EmptyCol] = p.Table[p.EmptyRow+1][p.EmptyCol], p.Table[p.EmptyRow][p.EmptyCol]
 	p.EmptyRow = p.EmptyRow + 1
+	p.MoveCount++
 
 	return nil
 }
@@ -274,6 +279,7 @@ func (p *Play) Left() error {
 
 	p.Table[p.EmptyRow][p.EmptyCol], p.Table[p.EmptyRow][p.EmptyCol-1] = p.Table[p.EmptyRow][p.EmptyCol-1], p.Table[p.EmptyRow][p.EmptyCol]
 	p.EmptyCol = p.EmptyCol - 1
+	p.MoveCount++
 
 	return nil
 }

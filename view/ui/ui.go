@@ -69,6 +69,10 @@ type UI struct {
 	invalidRow   int
 	invalidCol   int
 	invalidUntil time.Time
+	startedAt    time.Time
+	elapsed      time.Duration
+	timerStarted bool
+	timerRunning bool
 
 	lastTouchTime  time.Time
 	wonAt          time.Time
@@ -111,6 +115,10 @@ func (u *UI) resetAfterSessionAction() {
 	u.pan = nil
 	u.mousePressed = false
 	u.invalidUntil = time.Time{}
+	u.startedAt = time.Time{}
+	u.elapsed = 0
+	u.timerStarted = false
+	u.timerRunning = false
 }
 
 func (u *UI) replayImage() error {
@@ -141,7 +149,10 @@ func (u *UI) handleClassicSelection(x, y int) {
 			u.selected = false
 			return
 		}
-		if err := u.Play.SwapTiles(u.selectedRow, u.selectedCol, row, col); err == nil {
+		moveCount := u.Play.MoveCount
+		err := u.Play.SwapTiles(u.selectedRow, u.selectedCol, row, col)
+		u.recordMove(moveCount, err)
+		if err == nil {
 			u.selected = false
 		}
 	}
@@ -149,9 +160,34 @@ func (u *UI) handleClassicSelection(x, y int) {
 
 func (u *UI) handleSliderSelection(x, y int) {
 	if row, col, ok := u.tileAtPoint(x, y); ok {
-		if err := u.Play.SwapWithEmpty(row, col); err != nil {
+		moveCount := u.Play.MoveCount
+		err := u.Play.SwapWithEmpty(row, col)
+		u.recordMove(moveCount, err)
+		if err != nil {
 			u.markInvalid(row, col)
 		}
+	}
+}
+
+func (u *UI) recordMove(previousCount int, err error) {
+	if err == nil && u.Play.MoveCount > previousCount && !u.timerStarted {
+		u.startedAt = time.Now()
+		u.timerStarted = true
+		u.timerRunning = true
+	}
+}
+
+func (u *UI) elapsedTime() time.Duration {
+	if u.timerRunning {
+		return u.elapsed + time.Since(u.startedAt)
+	}
+	return u.elapsed
+}
+
+func (u *UI) stopTimer() {
+	if u.timerRunning {
+		u.elapsed = u.elapsedTime()
+		u.timerRunning = false
 	}
 }
 
@@ -163,6 +199,7 @@ func (u *UI) markInvalid(row, col int) {
 
 func (u *UI) handleSliderDrag(x, y int) {
 	deltaX, deltaY := x-u.mouseOriginX, y-u.mouseOriginY
+	moveCount := u.Play.MoveCount
 	var err error
 	if abs(deltaX) < abs(deltaY) {
 		if deltaY > 0 {
@@ -177,6 +214,7 @@ func (u *UI) handleSliderDrag(x, y int) {
 			err = u.Play.Right()
 		}
 	}
+	u.recordMove(moveCount, err)
 	if err != nil {
 		if row, col, ok := u.tileAtPoint(u.mouseOriginX, u.mouseOriginY); ok {
 			u.markInvalid(row, col)
@@ -280,19 +318,27 @@ func (u *UI) resolveTouches() {
 		switch {
 		case deltaX > 0 && abs(deltaX) >= abs(deltaY) && released:
 			if u.Play.Mode != core.ClassicMode {
-				u.Play.Left()
+				moveCount := u.Play.MoveCount
+				err := u.Play.Left()
+				u.recordMove(moveCount, err)
 			}
 		case deltaX < 0 && abs(deltaX) >= abs(deltaY) && released:
 			if u.Play.Mode != core.ClassicMode {
-				u.Play.Right()
+				moveCount := u.Play.MoveCount
+				err := u.Play.Right()
+				u.recordMove(moveCount, err)
 			}
 		case deltaY > 0 && abs(deltaY) >= abs(deltaX) && released:
 			if u.Play.Mode != core.ClassicMode {
-				u.Play.Up()
+				moveCount := u.Play.MoveCount
+				err := u.Play.Up()
+				u.recordMove(moveCount, err)
 			}
 		case deltaY < 0 && abs(deltaY) >= abs(deltaX) && released:
 			if u.Play.Mode != core.ClassicMode {
-				u.Play.Down()
+				moveCount := u.Play.MoveCount
+				err := u.Play.Down()
+				u.recordMove(moveCount, err)
 			}
 		}
 	}
@@ -378,6 +424,7 @@ func (u *UI) enterWinScreen() {
 		return
 	}
 	now := time.Now()
+	u.stopTimer()
 	u.winScreen = true
 	u.wonAt = now
 	u.winBannerUntil = now.Add(3 * time.Second)
@@ -442,25 +489,33 @@ func (u *UI) Update() error {
 		if u.Play.Mode == core.ClassicMode {
 			return nil
 		}
-		u.Play.Up()
+		moveCount := u.Play.MoveCount
+		err := u.Play.Up()
+		u.recordMove(moveCount, err)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyUp) {
 		if u.Play.Mode == core.ClassicMode {
 			return nil
 		}
-		u.Play.Down()
+		moveCount := u.Play.MoveCount
+		err := u.Play.Down()
+		u.recordMove(moveCount, err)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyLeft) {
 		if u.Play.Mode == core.ClassicMode {
 			return nil
 		}
-		u.Play.Right()
+		moveCount := u.Play.MoveCount
+		err := u.Play.Right()
+		u.recordMove(moveCount, err)
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyRight) {
 		if u.Play.Mode == core.ClassicMode {
 			return nil
 		}
-		u.Play.Left()
+		moveCount := u.Play.MoveCount
+		err := u.Play.Left()
+		u.recordMove(moveCount, err)
 	}
 	if u.Play.IsWin() {
 		u.enterWinScreen()
@@ -489,6 +544,7 @@ func (u *UI) Draw(screen *ebiten.Image) {
 		op.GeoM.Translate(boardX, boardY)
 		screen.DrawImage(full, op)
 		u.drawWinActions(screen, screenWidth, screenHeight)
+		u.drawStats(screen)
 		return
 	}
 
@@ -498,6 +554,7 @@ func (u *UI) Draw(screen *ebiten.Image) {
 	opInstructions.GeoM.Scale(0.5, 0.5)
 
 	screen.DrawImage(instructions, opInstructions)
+	u.drawStats(screen)
 	for x, row := range u.Play.Table {
 		for y, value := range row {
 			if value == 0 {
@@ -545,6 +602,14 @@ func (u *UI) Draw(screen *ebiten.Image) {
 			}
 		}
 	}
+}
+
+func (u *UI) drawStats(screen *ebiten.Image) {
+	totalSeconds := int(u.elapsedTime() / time.Second)
+	minutes := totalSeconds / 60
+	seconds := totalSeconds % 60
+	stats := fmt.Sprintf("Moves: %d\nTime: %02d:%02d", u.Play.MoveCount, minutes, seconds)
+	ebitenutil.DebugPrintAt(screen, stats, 20, 20)
 }
 
 func (u *UI) drawWinActions(screen *ebiten.Image, screenWidth, screenHeight int) {

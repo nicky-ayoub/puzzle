@@ -153,6 +153,28 @@ func Test_SwapWithEmpty_AllowsAdjacentClassicSwap(t *testing.T) {
 	assert.Equal(t, 1, p.EmptyCol)
 }
 
+func Test_PlayMoveCount_TracksValidMovesOnly(t *testing.T) {
+	p := core.Play{
+		Rows:     3,
+		Cols:     3,
+		Table:    [][]int{{1, 2, 3}, {4, 0, 5}, {6, 7, 8}},
+		EmptyRow: 1,
+		EmptyCol: 1,
+	}
+
+	assert.Error(t, p.SwapWithEmpty(0, 0))
+	assert.Zero(t, p.MoveCount)
+
+	assert.NoError(t, p.SwapWithEmpty(0, 1))
+	assert.Equal(t, 1, p.MoveCount)
+
+	assert.Error(t, p.Up())
+	assert.Equal(t, 1, p.MoveCount)
+
+	assert.NoError(t, p.SwapTiles(0, 0, 2, 2))
+	assert.Equal(t, 2, p.MoveCount)
+}
+
 func Test_SwapTiles_AllowsTwoTileSwap(t *testing.T) {
 	p := core.Play{
 		Rows: 3,

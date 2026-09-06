@@ -60,10 +60,10 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 ### 5. Move counter and timer
 
-- [ ] Count valid slider moves and classic swaps.
-- [ ] Start the timer on the first player action.
+- [x] Count valid slider moves and classic swaps.
+- [x] Start the timer on the first player action.
 - [ ] Stop the timer on completion and pause it in menus.
-- [ ] Display moves and elapsed time during play.
+- [x] Display moves and elapsed time during play.
 
 **Done when:** Players can understand and compare their performance.
 
