@@ -3,7 +3,7 @@
 Puzzle game in Go
 
 ## Dependencies
-- Go 1.22
+- Go 1.26
 - [Ebiten](https://github.com/hajimehoshi/ebiten/v2)
 
 ## Image scaling
@@ -24,4 +24,3 @@ The `Next image` action reads supported image files from the top level of `asset
 go run . --image-dir /path/to/images
 ```
 
-![Game image](game.jpeg)
