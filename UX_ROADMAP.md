@@ -10,6 +10,7 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 - [x] Classic-mode tile selection and visual highlight
 - [x] Aspect-ratio-preserving image scaling
 - [x] Automatic viewport-based downscaling for windowed and fullscreen modes
+- [x] Initial window uses the available display size for fit scaling
 - [x] Natural-size rendering when upscaling is unavailable
 - [x] F11 fullscreen toggle
 - [x] Post-win replay and next-image actions

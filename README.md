@@ -10,6 +10,8 @@ Puzzle game in Go
 
 Images are automatically scaled without distortion when they are larger than the current window or fullscreen viewport. Smaller images remain at their natural size; upscaling is not supported. The board always uses the smallest scale needed to fit both dimensions while preserving its aspect ratio.
 
+The initial window uses the current display dimensions to apply the same fit behavior immediately; fullscreen does not require a separate scaling rule.
+
 When `--image` is omitted, the first supported image in the sorted `--image-dir` catalog is used. For example:
 
 ```sh

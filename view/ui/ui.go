@@ -520,7 +520,21 @@ func (u *UI) screenSize() (screenWidth, screenHeight int) {
 	if u.layoutWidth > 0 && u.layoutHeight > 0 {
 		return u.layoutWidth, u.layoutHeight
 	}
-	return u.Play.Size.X + 80, u.Play.Size.Y + 80
+
+	const margin = 80
+	if monitor := ebiten.Monitor(); monitor != nil {
+		monitorWidth, monitorHeight := monitor.Size()
+		availableWidth := float64(monitorWidth - margin)
+		availableHeight := float64(monitorHeight - margin)
+		widthScale := availableWidth / float64(u.Play.Size.X)
+		heightScale := availableHeight / float64(u.Play.Size.Y)
+		scale := math.Min(1, math.Min(widthScale, heightScale))
+		if scale > 0 {
+			return int(float64(u.Play.Size.X)*scale) + margin, int(float64(u.Play.Size.Y)*scale) + margin
+		}
+	}
+
+	return u.Play.Size.X + margin, u.Play.Size.Y + margin
 }
 
 // Render initializes and runs the game window, setting the appropriate screen size and title.
