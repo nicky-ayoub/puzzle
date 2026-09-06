@@ -47,41 +47,10 @@ type pan struct {
 	originX, originY int
 }
 
-// ScaleMode represents the mode used to scale images within the UI.
-type ScaleMode string
-
-const (
-	// ScaleFit represents the scale mode where the image fits within the layout while maintaining its aspect ratio.
-	ScaleFit ScaleMode = "fit"
-	// ScaleWidth represents the scale mode where the image is scaled to fit the layout width while maintaining its aspect ratio.
-	ScaleWidth ScaleMode = "width"
-	// ScaleHeight represents the scale mode where the image is scaled to fit the layout height while maintaining its aspect ratio.
-	ScaleHeight ScaleMode = "height"
-	// ScaleNone represents the scale mode where the image is not scaled.
-	ScaleNone ScaleMode = "none"
-)
-
-// NormalizeScaleMode converts a string representation of the scale mode into a ScaleMode value.
-func NormalizeScaleMode(mode string) (ScaleMode, error) {
-	switch mode {
-	case "", string(ScaleFit):
-		return ScaleFit, nil
-	case string(ScaleWidth):
-		return ScaleWidth, nil
-	case string(ScaleHeight):
-		return ScaleHeight, nil
-	case string(ScaleNone):
-		return ScaleNone, nil
-	default:
-		return "", fmt.Errorf("unsupported scale mode %q: expected fit, width, height, or none", mode)
-	}
-}
-
 // UI implements ebiten.UI interface.
 type UI struct {
 	Play         *core.Play
 	Session      *session.Session
-	ScaleMode    ScaleMode
 	layoutWidth  int
 	layoutHeight int
 
@@ -109,28 +78,18 @@ func NewUIWithSize(imagePath string, rows, cols int) (*UI, error) {
 
 // NewUIWithGame creates a new UI instance with the specified image path, board size, and game mode, using the default scale mode (fit).
 func NewUIWithGame(imagePath string, rows, cols int, mode core.GameType) (*UI, error) {
-	return NewUIWithGameAndScale(imagePath, rows, cols, mode, config.DefaultScale)
+	return NewUIWithGameAndImageDir(imagePath, rows, cols, mode, config.DefaultImageDir)
 }
 
-// NewUIWithGameAndScale creates a new UI instance with the specified image path, board size, game mode, and scale mode, using the default image directory ("assets").
-func NewUIWithGameAndScale(imagePath string, rows, cols int, mode core.GameType, scaleMode string) (*UI, error) {
-	return NewUIWithGameAndScaleAndImageDir(imagePath, rows, cols, mode, scaleMode, config.DefaultImageDir)
-}
-
-// NewUIWithGameAndScaleAndImageDir creates a new UI instance with the specified image path, board size, game mode, scale mode, and image directory.
-func NewUIWithGameAndScaleAndImageDir(imagePath string, rows, cols int, mode core.GameType, scaleMode, imageDir string) (*UI, error) {
+// NewUIWithGameAndImageDir creates a new UI instance with the specified image path, board size, game mode, and image directory.
+func NewUIWithGameAndImageDir(imagePath string, rows, cols int, mode core.GameType, imageDir string) (*UI, error) {
 	puzzleSession, err := session.New(imagePath, imageDir, rows, cols, mode)
-	if err != nil {
-		return nil, err
-	}
-	normalizedScaleMode, err := NormalizeScaleMode(scaleMode)
 	if err != nil {
 		return nil, err
 	}
 	return &UI{
 		Play:          puzzleSession.Play(),
 		Session:       puzzleSession,
-		ScaleMode:     normalizedScaleMode,
 		touches:       map[ebiten.TouchID]*touch{},
 		lastTouchTime: time.Time{},
 	}, nil
@@ -306,16 +265,7 @@ func (u *UI) boardGeometry(screenWidth, screenHeight int) (boardX, boardY, board
 	widthScale := availableWidth / imageWidth
 	heightScale := availableHeight / imageHeight
 
-	switch u.ScaleMode {
-	case ScaleWidth:
-		scale = widthScale
-	case ScaleHeight:
-		scale = heightScale
-	case ScaleNone:
-		scale = 1
-	default:
-		scale = math.Min(widthScale, heightScale)
-	}
+	scale = math.Min(widthScale, heightScale)
 	if scale > 1 {
 		scale = 1
 	}
