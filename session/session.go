@@ -62,6 +62,19 @@ func (s *Session) ImageCount() int {
 	return len(s.catalog.Images())
 }
 
+// Images returns the available image paths in catalog order.
+func (s *Session) Images() []string {
+	return s.catalog.Images()
+}
+
+// Select starts a fresh puzzle using a cataloged image.
+func (s *Session) Select(path string) error {
+	if s.catalog.Index(path) < 0 {
+		return fmt.Errorf("image %q is not in the catalog", path)
+	}
+	return s.start(path)
+}
+
 // Replay starts a fresh puzzle using the current image.
 func (s *Session) Replay() error {
 	return s.start(s.imagePath)

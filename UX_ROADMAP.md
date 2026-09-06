@@ -33,7 +33,7 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 - [x] Discover available images from a configurable top-level folder.
 - [ ] Display image thumbnails or a simple image list.
 - [ ] Allow selecting an image before starting a puzzle.
-- [ ] Allow changing images from the post-win and pause menus.
+- [x] Allow changing images from the post-win and pause menus.
 - [ ] Keep `--image` as a useful default/automation option.
 
 **Done when:** A player can choose among the bundled images without using the command line.
@@ -42,8 +42,8 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 - [x] `R` restarts the current image with a fresh board.
 - [x] `N` starts the next image.
-- [ ] `Escape` opens the pause/menu screen.
-- [ ] Clear selection and reset timers when starting a new board.
+- [x] `Escape` opens the pause/menu screen.
+- [x] Clear selection and reset timers when starting a new board.
 
 **Done when:** Players can recover from a poor shuffle or move to a new image with one obvious key.
 
@@ -62,16 +62,16 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 - [x] Count valid slider moves and classic swaps.
 - [x] Start the timer on the first player action.
-- [ ] Stop the timer on completion and pause it in menus.
+- [x] Stop the timer on completion and pause it in menus.
 - [x] Display moves and elapsed time during play.
 
 **Done when:** Players can understand and compare their performance.
 
 ### 6. Pause and menu overlay
 
-- [ ] Add Resume, Restart, Choose Image, and Quit actions.
-- [ ] Pause the timer and input while the menu is open.
-- [ ] Make the menu usable with keyboard, mouse, and touch.
+- [x] Add Resume, Restart, Choose Image, and Quit actions.
+- [x] Pause the timer and input while the menu is open.
+- [x] Make the menu usable with keyboard, mouse, and touch.
 
 **Done when:** The player can safely pause or change game settings without closing the application.
 

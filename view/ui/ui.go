@@ -13,6 +13,7 @@ import (
 	_ "image/png"
 	"log"
 	"math"
+	"path/filepath"
 	"time"
 
 	"puzzle/config"
@@ -73,6 +74,9 @@ type UI struct {
 	elapsed      time.Duration
 	timerStarted bool
 	timerRunning bool
+	paused       bool
+	imagePicker  bool
+	imageChoice  int
 
 	lastTouchTime  time.Time
 	wonAt          time.Time
@@ -119,6 +123,8 @@ func (u *UI) resetAfterSessionAction() {
 	u.elapsed = 0
 	u.timerStarted = false
 	u.timerRunning = false
+	u.paused = false
+	u.imagePicker = false
 }
 
 func (u *UI) replayImage() error {
@@ -131,6 +137,38 @@ func (u *UI) replayImage() error {
 
 func (u *UI) nextImage() error {
 	if err := u.Session.Next(); err != nil {
+		return err
+	}
+	u.resetAfterSessionAction()
+	return nil
+}
+
+func (u *UI) pauseGame() {
+	u.paused = true
+	u.mousePressed = false
+	u.pan = nil
+	u.stopTimer()
+}
+
+func (u *UI) resumeGame() {
+	u.paused = false
+	if u.timerStarted && !u.winScreen {
+		u.startedAt = time.Now()
+		u.timerRunning = true
+	}
+}
+
+func (u *UI) openImagePicker() {
+	u.imagePicker = true
+	u.imageChoice = u.Session.ImageIndex()
+}
+
+func (u *UI) selectImage(index int) error {
+	images := u.Session.Images()
+	if index < 0 || index >= len(images) {
+		return fmt.Errorf("image selection out of bounds")
+	}
+	if err := u.Session.Select(images[index]); err != nil {
 		return err
 	}
 	u.resetAfterSessionAction()
@@ -385,8 +423,13 @@ func (u *UI) boardGeometry(screenWidth, screenHeight int) (boardX, boardY, board
 }
 
 const (
-	winActionNext   = "next"
-	winActionReplay = "replay"
+	winActionNext      = "next"
+	winActionReplay    = "replay"
+	pauseActionResume  = "resume"
+	pauseActionRestart = "restart"
+	pauseActionImages  = "images"
+	pauseActionQuit    = "quit"
+	pauseActionBack    = "back"
 )
 
 func (u *UI) winActionAt(x, y int) string {
@@ -414,6 +457,116 @@ func (u *UI) updateWinActions() error {
 			return u.nextImage()
 		case winActionReplay:
 			return u.replayImage()
+		}
+	}
+	return nil
+}
+
+func (u *UI) pauseActionAt(x, y int) string {
+	screenWidth, screenHeight := u.screenSize()
+	buttonWidth := 240
+	buttonHeight := 44
+	buttonX := screenWidth/2 - buttonWidth/2
+	firstY := screenHeight/2 - 100
+	actions := []string{pauseActionResume, pauseActionRestart, pauseActionImages, pauseActionQuit}
+	for index, action := range actions {
+		buttonY := firstY + index*60
+		if x >= buttonX && x <= buttonX+buttonWidth && y >= buttonY && y <= buttonY+buttonHeight {
+			return action
+		}
+	}
+	return ""
+}
+
+func (u *UI) imageChoiceAt(x, y int) int {
+	screenWidth, _ := u.screenSize()
+	rowHeight := 36
+	listWidth := 520
+	listX := screenWidth/2 - listWidth/2
+	listY := 100
+	if x < listX || x > listX+listWidth || y < listY {
+		return -1
+	}
+	index := (y - listY) / rowHeight
+	if index < 0 || index >= len(u.Session.Images()) {
+		return -1
+	}
+	return index
+}
+
+func (u *UI) imagePickerBackAt(x, y int) bool {
+	screenWidth, screenHeight := u.screenSize()
+	return x >= screenWidth/2-100 && x <= screenWidth/2+100 && y >= screenHeight-80 && y <= screenHeight-36
+}
+
+func (u *UI) handlePauseAction(action string) error {
+	switch action {
+	case pauseActionResume:
+		u.resumeGame()
+	case pauseActionRestart:
+		return u.replayImage()
+	case pauseActionImages:
+		u.openImagePicker()
+	case pauseActionQuit:
+		return fmt.Errorf("Quit")
+	}
+	return nil
+}
+
+func (u *UI) updatePauseMenu() error {
+	if u.imagePicker {
+		images := u.Session.Images()
+		if inpututil.IsKeyJustPressed(ebiten.KeyUp) && len(images) > 0 {
+			u.imageChoice = (u.imageChoice - 1 + len(images)) % len(images)
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyDown) && len(images) > 0 {
+			u.imageChoice = (u.imageChoice + 1) % len(images)
+		}
+		if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+			return u.selectImage(u.imageChoice)
+		}
+		if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
+			x, y := ebiten.CursorPosition()
+			if index := u.imageChoiceAt(x, y); index >= 0 {
+				return u.selectImage(index)
+			}
+			if u.imagePickerBackAt(x, y) {
+				u.imagePicker = false
+			}
+		}
+		u.touchIDs = inpututil.AppendJustReleasedTouchIDs(u.touchIDs[:0])
+		for _, id := range u.touchIDs {
+			x, y := ebiten.TouchPosition(id)
+			if index := u.imageChoiceAt(x, y); index >= 0 {
+				return u.selectImage(index)
+			}
+			if u.imagePickerBackAt(x, y) {
+				u.imagePicker = false
+			}
+		}
+		return nil
+	}
+
+	if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
+		u.resumeGame()
+		return nil
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+		return u.replayImage()
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyC) {
+		u.openImagePicker()
+		return nil
+	}
+	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
+		x, y := ebiten.CursorPosition()
+		return u.handlePauseAction(u.pauseActionAt(x, y))
+	}
+	u.touchIDs = inpututil.AppendJustReleasedTouchIDs(u.touchIDs[:0])
+	for _, id := range u.touchIDs {
+		x, y := ebiten.TouchPosition(id)
+		if err := u.handlePauseAction(u.pauseActionAt(x, y)); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -449,6 +602,22 @@ func (u *UI) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyQ) {
 		log.Printf("key Q pressed; quitting")
 		return fmt.Errorf("Quit")
+	}
+
+	if !u.winScreen && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		if u.paused {
+			if u.imagePicker {
+				u.imagePicker = false
+			} else {
+				u.resumeGame()
+			}
+		} else {
+			u.pauseGame()
+		}
+		return nil
+	}
+	if u.paused {
+		return u.updatePauseMenu()
 	}
 
 	nPressed := ebiten.IsKeyPressed(ebiten.KeyN)
@@ -602,6 +771,9 @@ func (u *UI) Draw(screen *ebiten.Image) {
 			}
 		}
 	}
+	if u.paused {
+		u.drawPauseMenu(screen)
+	}
 }
 
 func (u *UI) drawStats(screen *ebiten.Image) {
@@ -610,6 +782,48 @@ func (u *UI) drawStats(screen *ebiten.Image) {
 	seconds := totalSeconds % 60
 	stats := fmt.Sprintf("Moves: %d\nTime: %02d:%02d", u.Play.MoveCount, minutes, seconds)
 	ebitenutil.DebugPrintAt(screen, stats, 20, 20)
+}
+
+func (u *UI) drawPauseMenu(screen *ebiten.Image) {
+	screenWidth, screenHeight := screen.Bounds().Dx(), screen.Bounds().Dy()
+	vector.DrawFilledRect(screen, 0, 0, float32(screenWidth), float32(screenHeight), color.RGBA{A: 190}, true)
+	if u.imagePicker {
+		ebitenutil.DebugPrintAt(screen, "Choose image", screenWidth/2-55, 54)
+		listWidth := 520
+		listX := screenWidth/2 - listWidth/2
+		listY := 100
+		rowHeight := 36
+		for index, path := range u.Session.Images() {
+			rowY := listY + index*rowHeight
+			if index == u.imageChoice {
+				vector.DrawFilledRect(screen, float32(listX), float32(rowY), float32(listWidth), float32(rowHeight-2), color.RGBA{R: 55, G: 90, B: 150, A: 255}, true)
+			}
+			ebitenutil.DebugPrintAt(screen, filepath.Base(path), listX+16, rowY+10)
+		}
+		vector.DrawFilledRect(screen, float32(screenWidth/2-100), float32(screenHeight-80), 200, 44, color.RGBA{R: 90, G: 90, B: 90, A: 255}, true)
+		ebitenutil.DebugPrintAt(screen, "Back", screenWidth/2-16, screenHeight-64)
+		return
+	}
+
+	ebitenutil.DebugPrintAt(screen, "Paused", screenWidth/2-28, screenHeight/2-150)
+	actions := []struct {
+		label string
+		color color.RGBA
+	}{
+		{"Resume", color.RGBA{R: 45, G: 120, B: 75, A: 255}},
+		{"Restart", color.RGBA{R: 55, G: 90, B: 150, A: 255}},
+		{"Choose image", color.RGBA{R: 95, G: 80, B: 145, A: 255}},
+		{"Quit", color.RGBA{R: 145, G: 65, B: 65, A: 255}},
+	}
+	buttonWidth := 240
+	buttonHeight := 44
+	buttonX := screenWidth/2 - buttonWidth/2
+	firstY := screenHeight/2 - 100
+	for index, action := range actions {
+		buttonY := firstY + index*60
+		vector.DrawFilledRect(screen, float32(buttonX), float32(buttonY), float32(buttonWidth), float32(buttonHeight), action.color, true)
+		ebitenutil.DebugPrintAt(screen, action.label, buttonX+buttonWidth/2-len(action.label)*3, buttonY+15)
+	}
 }
 
 func (u *UI) drawWinActions(screen *ebiten.Image, screenWidth, screenHeight int) {
