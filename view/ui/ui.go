@@ -109,6 +109,8 @@ func (u *UI) resetAfterSessionAction() {
 	u.winBannerUntil = time.Time{}
 	u.winScreen = false
 	u.pan = nil
+	u.mousePressed = false
+	u.invalidUntil = time.Time{}
 }
 
 func (u *UI) replayImage() error {
@@ -405,16 +407,13 @@ func (u *UI) Update() error {
 	nPressed := ebiten.IsKeyPressed(ebiten.KeyN)
 	if nPressed && !u.nWasPressed {
 		u.nWasPressed = true
-		log.Printf("key N pressed; win screen active=%t; current image=%q index=%d/%d", u.winScreen, u.Session.ImagePath(), u.Session.ImageIndex(), u.Session.ImageCount())
-		if u.winScreen {
-			if err := u.nextImage(); err != nil {
-				log.Printf("next image failed: %v", err)
-				return err
-			}
-			log.Printf("next image started: %q", u.Session.ImagePath())
-			return nil
+		log.Printf("key N pressed; current image=%q index=%d/%d", u.Session.ImagePath(), u.Session.ImageIndex(), u.Session.ImageCount())
+		if err := u.nextImage(); err != nil {
+			log.Printf("next image failed: %v", err)
+			return err
 		}
-		log.Printf("key N ignored because the win screen is inactive")
+		log.Printf("next image started: %q", u.Session.ImagePath())
+		return nil
 	}
 	if !nPressed {
 		u.nWasPressed = false
@@ -423,16 +422,13 @@ func (u *UI) Update() error {
 	rPressed := ebiten.IsKeyPressed(ebiten.KeyR)
 	if rPressed && !u.rWasPressed {
 		u.rWasPressed = true
-		log.Printf("key R pressed; win screen active=%t; current image=%q", u.winScreen, u.Session.ImagePath())
-		if u.winScreen {
-			if err := u.replayImage(); err != nil {
-				log.Printf("replay failed: %v", err)
-				return err
-			}
-			log.Printf("replay started: %q", u.Session.ImagePath())
-			return nil
+		log.Printf("key R pressed; current image=%q", u.Session.ImagePath())
+		if err := u.replayImage(); err != nil {
+			log.Printf("replay failed: %v", err)
+			return err
 		}
-		log.Printf("key R ignored because the win screen is inactive")
+		log.Printf("replay started: %q", u.Session.ImagePath())
+		return nil
 	}
 	if !rPressed {
 		u.rWasPressed = false

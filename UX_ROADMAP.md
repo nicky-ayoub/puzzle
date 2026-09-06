@@ -40,8 +40,8 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 ### 3. Restart and next-image shortcuts
 
-- [ ] `R` restarts the current image with a fresh board.
-- [ ] `N` starts the next image.
+- [x] `R` restarts the current image with a fresh board.
+- [x] `N` starts the next image.
 - [ ] `Escape` opens the pause/menu screen.
 - [ ] Clear selection and reset timers when starting a new board.
 
