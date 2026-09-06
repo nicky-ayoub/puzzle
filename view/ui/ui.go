@@ -138,6 +138,12 @@ func (u *UI) handleClassicSelection(x, y int) {
 	}
 }
 
+func (u *UI) handleSliderSelection(x, y int) {
+	if row, col, ok := u.tileAtPoint(x, y); ok {
+		_ = u.Play.SwapWithEmpty(row, col)
+	}
+}
+
 func (u *UI) resolveTouches() {
 	released := false
 
@@ -175,12 +181,17 @@ func (u *UI) resolveTouches() {
 		t.currX, t.currY = ebiten.TouchPosition(id)
 	}
 
-	if u.Play.Mode == core.ClassicMode {
-		if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
-			x, y := ebiten.CursorPosition()
+	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
+		x, y := ebiten.CursorPosition()
+		if u.Play.Mode == core.ClassicMode {
 			u.handleClassicSelection(x, y)
-			return
+		} else {
+			u.handleSliderSelection(x, y)
 		}
+		return
+	}
+
+	if u.Play.Mode == core.ClassicMode {
 		if released {
 			for id := range u.touches {
 				if !inpututil.IsTouchJustReleased(id) {
