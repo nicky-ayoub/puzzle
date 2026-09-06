@@ -63,6 +63,13 @@ type UI struct {
 	selectedCol  int
 	selected     bool
 
+	mousePressed bool
+	mouseOriginX int
+	mouseOriginY int
+	invalidRow   int
+	invalidCol   int
+	invalidUntil time.Time
+
 	lastTouchTime  time.Time
 	wonAt          time.Time
 	winBannerUntil time.Time
@@ -140,7 +147,38 @@ func (u *UI) handleClassicSelection(x, y int) {
 
 func (u *UI) handleSliderSelection(x, y int) {
 	if row, col, ok := u.tileAtPoint(x, y); ok {
-		_ = u.Play.SwapWithEmpty(row, col)
+		if err := u.Play.SwapWithEmpty(row, col); err != nil {
+			u.markInvalid(row, col)
+		}
+	}
+}
+
+func (u *UI) markInvalid(row, col int) {
+	u.invalidRow = row
+	u.invalidCol = col
+	u.invalidUntil = time.Now().Add(250 * time.Millisecond)
+}
+
+func (u *UI) handleSliderDrag(x, y int) {
+	deltaX, deltaY := x-u.mouseOriginX, y-u.mouseOriginY
+	var err error
+	if abs(deltaX) < abs(deltaY) {
+		if deltaY > 0 {
+			err = u.Play.Up()
+		} else {
+			err = u.Play.Down()
+		}
+	} else {
+		if deltaX > 0 {
+			err = u.Play.Left()
+		} else {
+			err = u.Play.Right()
+		}
+	}
+	if err != nil {
+		if row, col, ok := u.tileAtPoint(u.mouseOriginX, u.mouseOriginY); ok {
+			u.markInvalid(row, col)
+		}
 	}
 }
 
@@ -181,10 +219,17 @@ func (u *UI) resolveTouches() {
 		t.currX, t.currY = ebiten.TouchPosition(id)
 	}
 
-	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
+		u.mousePressed = true
+		u.mouseOriginX, u.mouseOriginY = ebiten.CursorPosition()
+	}
+	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) && u.mousePressed {
+		u.mousePressed = false
 		x, y := ebiten.CursorPosition()
 		if u.Play.Mode == core.ClassicMode {
 			u.handleClassicSelection(x, y)
+		} else if abs(x-u.mouseOriginX) > 8 || abs(y-u.mouseOriginY) > 8 {
+			u.handleSliderDrag(x, y)
 		} else {
 			u.handleSliderSelection(x, y)
 		}
@@ -469,6 +514,15 @@ func (u *UI) Draw(screen *ebiten.Image) {
 			op.GeoM.Scale(scale, scale)
 			op.GeoM.Translate(boardX+float64(u.Play.TSize.X)*scale*fY, boardY+float64(u.Play.TSize.Y)*scale*fX)
 			screen.DrawImage(img, op)
+
+			if time.Now().Before(u.invalidUntil) && x == u.invalidRow && y == u.invalidCol {
+				overlay := ebiten.NewImage(u.Play.TSize.X, u.Play.TSize.Y)
+				overlay.Fill(color.RGBA{R: 255, G: 70, B: 70, A: 110})
+				overlayOp := &ebiten.DrawImageOptions{}
+				overlayOp.GeoM.Scale(scale, scale)
+				overlayOp.GeoM.Translate(boardX+float64(u.Play.TSize.X)*scale*fY, boardY+float64(u.Play.TSize.Y)*scale*fX)
+				screen.DrawImage(overlay, overlayOp)
+			}
 
 			if u.Play.Mode == core.ClassicMode && u.selected && x == u.selectedRow && y == u.selectedCol {
 				overlay := ebiten.NewImage(u.Play.TSize.X, u.Play.TSize.Y)

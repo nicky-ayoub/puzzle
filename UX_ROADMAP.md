@@ -51,10 +51,10 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 ### 4. Mouse controls for slider mode
 
-- [ ] Click an adjacent tile to move it into the empty slot.
-- [ ] Support mouse dragging or swiping across the board.
-- [ ] Preserve keyboard controls.
-- [ ] Reject non-adjacent clicks with visible feedback.
+- [x] Click an adjacent tile to move it into the empty slot.
+- [x] Support mouse dragging or swiping across the board.
+- [x] Preserve keyboard controls.
+- [x] Reject non-adjacent clicks with visible feedback.
 
 **Done when:** A desktop player can complete slider mode without a keyboard or touch screen.
 
