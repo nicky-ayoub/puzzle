@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"puzzle/assetloader"
 	"puzzle/core"
 
 	"github.com/golangFame/imageslicer"
@@ -28,6 +29,20 @@ func testImagePath(t *testing.T) string {
 	return path
 }
 
+func testImageAssets(t *testing.T, rows, cols int) core.ImageSet {
+	t.Helper()
+	imageSet, err := assetloader.Load(testImagePath(t), rows, cols)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return core.ImageSet{
+		Image: imageSet.Image,
+		Tiles: imageSet.Tiles,
+		Size:  imageSet.Size,
+		TSize: imageSet.TSize,
+	}
+}
+
 func Test_NewPlay_ReturnAValidPlay(t *testing.T) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -42,7 +57,8 @@ func Test_NewPlay_ReturnAValidPlay(t *testing.T) {
 		_ = os.Chdir(cwd)
 	})
 
-	p := core.NewPlay(testImagePath(t))
+	p, err := core.NewPlay(testImageAssets(t, 3, 3), 3, 3, core.SliderMode)
+	assert.NoError(t, err)
 
 	assert.Equal(t, 3, p.Rows)
 	assert.Equal(t, 3, p.Cols)
@@ -65,7 +81,7 @@ func Test_NewPlayWithSize_AllowsValidSizes(t *testing.T) {
 		_ = os.Chdir(cwd)
 	})
 
-	p, err := core.NewPlayWithSize(testImagePath(t), 4, 4)
+	p, err := core.NewPlay(testImageAssets(t, 4, 4), 4, 4, core.SliderMode)
 	assert.NoError(t, err)
 	assert.Equal(t, 4, p.Rows)
 	assert.Equal(t, 4, p.Cols)
@@ -114,7 +130,7 @@ func Test_NewPlayWithMode_ClassicUsesAllTilesWithoutEmptySlot(t *testing.T) {
 		_ = os.Chdir(cwd)
 	})
 
-	p, err := core.NewPlayWithMode(testImagePath(t), 3, 3, core.ClassicMode)
+	p, err := core.NewPlay(testImageAssets(t, 3, 3), 3, 3, core.ClassicMode)
 	assert.NoError(t, err)
 	if err != nil {
 		return
@@ -194,10 +210,10 @@ func Test_SwapTiles_AllowsTwoTileSwap(t *testing.T) {
 }
 
 func Test_NewPlayWithSize_RejectsInvalidSizes(t *testing.T) {
-	_, err := core.NewPlayWithSize("one", 2, 3)
+	_, err := core.NewPlay(core.ImageSet{}, 2, 3, core.SliderMode)
 	assert.Error(t, err)
 
-	_, err = core.NewPlayWithSize("one", 3, 16)
+	_, err = core.NewPlay(core.ImageSet{}, 3, 16, core.SliderMode)
 	assert.Error(t, err)
 }
 
@@ -241,6 +257,20 @@ func Test_Up_CantMoveZeroIfItIsAtRow0(t *testing.T) {
 	assert.Equal(t, [][]int{{1, 0, 3}, {4, 2, 5}, {6, 7, 8}}, p.Table)
 	assert.Equal(t, 0, p.EmptyRow)
 	assert.Equal(t, 1, p.EmptyCol)
+}
+
+func Test_Right_IncrementsMoveCount(t *testing.T) {
+	p := core.Play{
+		Rows:     3,
+		Cols:     3,
+		Table:    [][]int{{1, 2, 3}, {4, 0, 5}, {6, 7, 8}},
+		EmptyRow: 1,
+		EmptyCol: 1,
+	}
+
+	err := p.Right()
+	assert.NoError(t, err)
+	assert.Equal(t, 1, p.MoveCount)
 }
 
 func Test_Down(t *testing.T) {

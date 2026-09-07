@@ -4,19 +4,7 @@ package core
 import (
 	"fmt"
 	"image"
-
-	// Register JPEGimage formats
-	_ "image/jpeg"
-	// Register PNG image format
-	_ "image/png"
 	"math/rand"
-	"os"
-	"path/filepath"
-	"strings"
-
-	"puzzle/config"
-
-	"github.com/golangFame/imageslicer"
 )
 
 const (
@@ -100,57 +88,16 @@ type Play struct {
 	MoveCount int
 }
 
-func resolveImagePath(name string) string {
-	if name == "" {
-		return config.DefaultImagePath
-	}
-	if strings.Contains(name, "/") || filepath.Ext(name) != "" {
-		return name
-	}
-	if _, err := os.Stat(name); err == nil {
-		return name
-	}
-	if _, err := os.Stat("assets/" + name + ".png"); err == nil {
-		return "assets/" + name + ".png"
-	}
-	return "assets/" + name
+// ImageSet contains the prepared image assets needed by a puzzle play.
+type ImageSet struct {
+	Image image.Image
+	Tiles []image.Image
+	Size  image.Point
+	TSize image.Point
 }
 
-func genAssets(name string, rows, cols int) (img image.Image, tiles []image.Image, size, tsize image.Point, err error) {
-	fname := resolveImagePath(name)
-	img, err = imageslicer.GetImageFromPath(fname)
-	if err != nil {
-		return nil, nil, image.Point{}, image.Point{}, err
-	}
-	size = img.Bounds().Size()
-
-	grid := imageslicer.Grid{uint(rows), uint(cols)}
-	tiles = imageslicer.Slice(img, grid)
-	if len(tiles) == 0 {
-		return nil, nil, image.Point{}, image.Point{}, fmt.Errorf("no tiles generated for image %s", name)
-	}
-
-	tileSize := tiles[0].Bounds().Size()
-
-	return img, tiles, size, tileSize, nil
-}
-
-// NewPlay creates a new Play instance with the default board size (minimum board size) and the specified image.
-func NewPlay(s string) *Play {
-	p, err := NewPlayWithSize(s, minBoardSize, minBoardSize)
-	if err != nil {
-		panic(err)
-	}
-	return p
-}
-
-// NewPlayWithSize creates a new Play instance with the specified board size and the specified image.
-func NewPlayWithSize(imagePath string, rows, cols int) (*Play, error) {
-	return NewPlayWithMode(imagePath, rows, cols, SliderMode)
-}
-
-// NewPlayWithMode creates a new Play instance with the specified board size, image, and game mode.
-func NewPlayWithMode(imagePath string, rows, cols int, mode GameType) (*Play, error) {
+// NewPlay creates a play from prepared image assets and game configuration.
+func NewPlay(imageSet ImageSet, rows, cols int, mode GameType) (*Play, error) {
 	mode, err := NormalizeGameType(string(mode))
 	if err != nil {
 		return nil, err
@@ -173,18 +120,17 @@ func NewPlayWithMode(imagePath string, rows, cols int, mode GameType) (*Play, er
 	} else {
 		t, x, y = generateRandomTable(rows, cols)
 	}
-	img, tio, size, tsize, err := genAssets(imagePath, rows, cols)
-	if err != nil {
-		return nil, err
+	if imageSet.Image == nil || len(imageSet.Tiles) == 0 {
+		return nil, fmt.Errorf("image assets are required")
 	}
 	return &Play{
 		Rows:     rows,
 		Cols:     cols,
 		Table:    t,
-		Image:    img,
-		Tiles:    tio,
-		Size:     size,
-		TSize:    tsize,
+		Tiles:    imageSet.Tiles,
+		Image:    imageSet.Image,
+		Size:     imageSet.Size,
+		TSize:    imageSet.TSize,
 		EmptyRow: x,
 		EmptyCol: y,
 		Mode:     mode,
@@ -292,6 +238,7 @@ func (p *Play) Right() error {
 
 	p.Table[p.EmptyRow][p.EmptyCol], p.Table[p.EmptyRow][p.EmptyCol+1] = p.Table[p.EmptyRow][p.EmptyCol+1], p.Table[p.EmptyRow][p.EmptyCol]
 	p.EmptyCol = p.EmptyCol + 1
+	p.MoveCount++
 
 	return nil
 }

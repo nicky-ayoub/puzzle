@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"puzzle/assetloader"
 	"puzzle/catalog"
 	"puzzle/core"
 )
@@ -35,7 +36,7 @@ func New(imagePath, imageDir string, rows, cols int, mode core.GameType) (*Sessi
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve image path %q: %w", imagePath, err)
 	}
-	play, err := core.NewPlayWithMode(filepath.Clean(absolutePath), rows, cols, mode)
+	play, err := newPlay(filepath.Clean(absolutePath), rows, cols, mode)
 	if err != nil {
 		return nil, err
 	}
@@ -90,11 +91,24 @@ func (s *Session) Next() error {
 }
 
 func (s *Session) start(path string) error {
-	play, err := core.NewPlayWithMode(path, s.rows, s.cols, s.mode)
+	play, err := newPlay(path, s.rows, s.cols, s.mode)
 	if err != nil {
 		return err
 	}
 	s.play = play
 	s.imagePath = path
 	return nil
+}
+
+func newPlay(path string, rows, cols int, mode core.GameType) (*core.Play, error) {
+	imageSet, err := assetloader.Load(path, rows, cols)
+	if err != nil {
+		return nil, err
+	}
+	return core.NewPlay(core.ImageSet{
+		Image: imageSet.Image,
+		Tiles: imageSet.Tiles,
+		Size:  imageSet.Size,
+		TSize: imageSet.TSize,
+	}, rows, cols, mode)
 }
