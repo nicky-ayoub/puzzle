@@ -16,10 +16,10 @@ import (
 	"path/filepath"
 	"time"
 
+	"puzzle/application"
 	"puzzle/config"
 	"puzzle/core"
 	"puzzle/session"
-	"puzzle/view"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -51,7 +51,7 @@ type pan struct {
 
 // UI implements ebiten.UI interface.
 type UI struct {
-	Controller   *view.Controller
+	Controller   *application.Controller
 	layoutWidth  int
 	layoutHeight int
 
@@ -89,7 +89,7 @@ func NewUIWithGameAndImageDir(imagePath string, rows, cols int, mode core.GameTy
 		return nil, err
 	}
 	return &UI{
-		Controller:    view.NewController(puzzleSession),
+		Controller:    application.NewController(puzzleSession),
 		touches:       map[ebiten.TouchID]*touch{},
 		lastTouchTime: time.Time{},
 	}, nil
@@ -166,24 +166,24 @@ func (u *UI) stopTimer() {
 
 func (u *UI) handleSliderDrag(x, y int) {
 	deltaX, deltaY := x-u.mouseOriginX, y-u.mouseOriginY
-	direction := view.DirectionRight
+	direction := application.DirectionRight
 	if abs(deltaX) < abs(deltaY) {
 		if deltaY > 0 {
-			direction = view.DirectionUp
+			direction = application.DirectionUp
 		} else {
-			direction = view.DirectionDown
+			direction = application.DirectionDown
 		}
 	} else {
 		if deltaX > 0 {
-			direction = view.DirectionLeft
+			direction = application.DirectionLeft
 		} else {
-			direction = view.DirectionRight
+			direction = application.DirectionRight
 		}
 	}
 	_ = u.Controller.Move(direction)
 }
 
-func (u *UI) currentState() view.State {
+func (u *UI) currentState() application.State {
 	return u.Controller.State()
 }
 
@@ -283,19 +283,19 @@ func (u *UI) resolveTouches() {
 		switch {
 		case deltaX > 0 && abs(deltaX) >= abs(deltaY) && released:
 			if u.currentState().Mode != core.ClassicMode {
-				u.Controller.Move(view.DirectionLeft)
+				u.Controller.Move(application.DirectionLeft)
 			}
 		case deltaX < 0 && abs(deltaX) >= abs(deltaY) && released:
 			if u.currentState().Mode != core.ClassicMode {
-				u.Controller.Move(view.DirectionRight)
+				u.Controller.Move(application.DirectionRight)
 			}
 		case deltaY > 0 && abs(deltaY) >= abs(deltaX) && released:
 			if u.currentState().Mode != core.ClassicMode {
-				u.Controller.Move(view.DirectionUp)
+				u.Controller.Move(application.DirectionUp)
 			}
 		case deltaY < 0 && abs(deltaY) >= abs(deltaX) && released:
 			if u.currentState().Mode != core.ClassicMode {
-				u.Controller.Move(view.DirectionDown)
+				u.Controller.Move(application.DirectionDown)
 			}
 		}
 	}
@@ -432,7 +432,7 @@ func (u *UI) handlePauseAction(action string) error {
 }
 
 func (u *UI) updatePauseMenu() error {
-	if u.Controller.Phase() == view.PhaseChoosingImage {
+	if u.Controller.Phase() == application.PhaseChoosingImage {
 		images := u.Controller.Images()
 		if inpututil.IsKeyJustPressed(ebiten.KeyUp) && len(images) > 0 {
 			u.imageChoice = (u.imageChoice - 1 + len(images)) % len(images)
@@ -521,17 +521,17 @@ func (u *UI) Update() error {
 		return fmt.Errorf("Quit")
 	}
 
-	if u.Controller.Phase() != view.PhaseWon && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-		if u.Controller.Phase() == view.PhaseChoosingImage {
+	if u.Controller.Phase() != application.PhaseWon && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		if u.Controller.Phase() == application.PhaseChoosingImage {
 			u.Controller.CloseImagePicker()
-		} else if u.Controller.Phase() == view.PhasePaused {
+		} else if u.Controller.Phase() == application.PhasePaused {
 			u.resumeGame()
 		} else {
 			u.pauseGame()
 		}
 		return nil
 	}
-	if u.Controller.Phase() == view.PhasePaused || u.Controller.Phase() == view.PhaseChoosingImage {
+	if u.Controller.Phase() == application.PhasePaused || u.Controller.Phase() == application.PhaseChoosingImage {
 		return u.updatePauseMenu()
 	}
 
@@ -564,7 +564,7 @@ func (u *UI) Update() error {
 	if !rPressed {
 		u.rWasPressed = false
 	}
-	if u.Controller.Phase() == view.PhaseWon {
+	if u.Controller.Phase() == application.PhaseWon {
 		return u.updateWinActions()
 	}
 
@@ -573,31 +573,31 @@ func (u *UI) Update() error {
 		if u.currentState().Mode == core.ClassicMode {
 			return nil
 		}
-		err := u.Controller.Move(view.DirectionUp)
+		err := u.Controller.Move(application.DirectionUp)
 		_ = err
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyUp) {
 		if u.currentState().Mode == core.ClassicMode {
 			return nil
 		}
-		err := u.Controller.Move(view.DirectionDown)
+		err := u.Controller.Move(application.DirectionDown)
 		_ = err
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyLeft) {
 		if u.currentState().Mode == core.ClassicMode {
 			return nil
 		}
-		err := u.Controller.Move(view.DirectionRight)
+		err := u.Controller.Move(application.DirectionRight)
 		_ = err
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyRight) {
 		if u.currentState().Mode == core.ClassicMode {
 			return nil
 		}
-		err := u.Controller.Move(view.DirectionLeft)
+		err := u.Controller.Move(application.DirectionLeft)
 		_ = err
 	}
-	if u.currentState().Phase == view.PhaseWon {
+	if u.currentState().Phase == application.PhaseWon {
 		u.enterWinScreen()
 	}
 
@@ -611,7 +611,7 @@ func (u *UI) Draw(screen *ebiten.Image) {
 	screenWidth, screenHeight := screen.Bounds().Dx(), screen.Bounds().Dy()
 	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
 
-	if u.Controller.Phase() == view.PhaseWon {
+	if u.Controller.Phase() == application.PhaseWon {
 		if time.Now().Before(u.winBannerUntil) {
 			screen.Clear()
 			img := loadImage("win")
@@ -683,7 +683,7 @@ func (u *UI) Draw(screen *ebiten.Image) {
 			}
 		}
 	}
-	if u.Controller.Phase() == view.PhasePaused || u.Controller.Phase() == view.PhaseChoosingImage {
+	if u.Controller.Phase() == application.PhasePaused || u.Controller.Phase() == application.PhaseChoosingImage {
 		u.drawPauseMenu(screen)
 	}
 }
@@ -699,7 +699,7 @@ func (u *UI) drawStats(screen *ebiten.Image) {
 func (u *UI) drawPauseMenu(screen *ebiten.Image) {
 	screenWidth, screenHeight := screen.Bounds().Dx(), screen.Bounds().Dy()
 	vector.DrawFilledRect(screen, 0, 0, float32(screenWidth), float32(screenHeight), color.RGBA{A: 190}, true)
-	if u.Controller.Phase() == view.PhaseChoosingImage {
+	if u.Controller.Phase() == application.PhaseChoosingImage {
 		ebitenutil.DebugPrintAt(screen, "Choose image", screenWidth/2-55, 54)
 		listWidth := 520
 		listX := screenWidth/2 - listWidth/2
