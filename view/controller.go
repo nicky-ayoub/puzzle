@@ -13,9 +13,13 @@ import (
 type Direction int
 
 const (
+	// DirectionUp represents an upward move.
 	DirectionUp Direction = iota
+	// DirectionDown represents a downward move.
 	DirectionDown
+	// DirectionLeft represents a leftward move.
 	DirectionLeft
+	// DirectionRight represents a rightward move.
 	DirectionRight
 )
 
@@ -23,9 +27,13 @@ const (
 type Phase int
 
 const (
+	// PhasePlaying indicates the game is in progress.
 	PhasePlaying Phase = iota
+	// PhasePaused indicates the game is currently paused.
 	PhasePaused
+	// PhaseChoosingImage indicates the player is selecting a new image.
 	PhaseChoosingImage
+	// PhaseWon indicates the player has completed the puzzle.
 	PhaseWon
 )
 
