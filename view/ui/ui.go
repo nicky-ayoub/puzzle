@@ -183,8 +183,8 @@ func (u *UI) handleSliderDrag(x, y int) {
 	_ = u.Controller.Move(direction)
 }
 
-func (u *UI) currentPlay() *core.Play {
-	return u.Controller.CurrentPlay()
+func (u *UI) currentState() view.State {
+	return u.Controller.State()
 }
 
 func (u *UI) resolveTouches() {
@@ -231,7 +231,7 @@ func (u *UI) resolveTouches() {
 	if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) && u.mousePressed {
 		u.mousePressed = false
 		x, y := ebiten.CursorPosition()
-		if u.currentPlay().Mode == core.ClassicMode {
+		if u.currentState().Mode == core.ClassicMode {
 			u.handleClassicSelection(x, y)
 		} else if abs(x-u.mouseOriginX) > 8 || abs(y-u.mouseOriginY) > 8 {
 			u.handleSliderDrag(x, y)
@@ -241,7 +241,7 @@ func (u *UI) resolveTouches() {
 		return
 	}
 
-	if u.currentPlay().Mode == core.ClassicMode {
+	if u.currentState().Mode == core.ClassicMode {
 		if released {
 			for id := range u.touches {
 				if !inpututil.IsTouchJustReleased(id) {
@@ -282,19 +282,19 @@ func (u *UI) resolveTouches() {
 
 		switch {
 		case deltaX > 0 && abs(deltaX) >= abs(deltaY) && released:
-			if u.currentPlay().Mode != core.ClassicMode {
+			if u.currentState().Mode != core.ClassicMode {
 				u.Controller.Move(view.DirectionLeft)
 			}
 		case deltaX < 0 && abs(deltaX) >= abs(deltaY) && released:
-			if u.currentPlay().Mode != core.ClassicMode {
+			if u.currentState().Mode != core.ClassicMode {
 				u.Controller.Move(view.DirectionRight)
 			}
 		case deltaY > 0 && abs(deltaY) >= abs(deltaX) && released:
-			if u.currentPlay().Mode != core.ClassicMode {
+			if u.currentState().Mode != core.ClassicMode {
 				u.Controller.Move(view.DirectionUp)
 			}
 		case deltaY < 0 && abs(deltaY) >= abs(deltaX) && released:
-			if u.currentPlay().Mode != core.ClassicMode {
+			if u.currentState().Mode != core.ClassicMode {
 				u.Controller.Move(view.DirectionDown)
 			}
 		}
@@ -302,27 +302,24 @@ func (u *UI) resolveTouches() {
 }
 
 func (u *UI) tileAtPoint(x, y int) (int, int, bool) {
-	play := u.currentPlay()
-	if play == nil {
-		return 0, 0, false
-	}
+	state := u.currentState()
 	screenWidth, screenHeight := u.screenSize()
 	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
 	if float64(x) < boardX || float64(y) < boardY {
 		return 0, 0, false
 	}
-	col := int((float64(x) - boardX) / (float64(play.TSize.X) * scale))
-	row := int((float64(y) - boardY) / (float64(play.TSize.Y) * scale))
-	if row < 0 || row >= play.Rows || col < 0 || col >= play.Cols {
+	col := int((float64(x) - boardX) / (float64(state.TSize.X) * scale))
+	row := int((float64(y) - boardY) / (float64(state.TSize.Y) * scale))
+	if row < 0 || row >= state.Rows || col < 0 || col >= state.Cols {
 		return 0, 0, false
 	}
 	return row, col, true
 }
 
 func (u *UI) boardGeometry(screenWidth, screenHeight int) (boardX, boardY, boardWidth, boardHeight, scale float64) {
-	play := u.currentPlay()
-	imageWidth := float64(play.Size.X)
-	imageHeight := float64(play.Size.Y)
+	state := u.currentState()
+	imageWidth := float64(state.Size.X)
+	imageHeight := float64(state.Size.Y)
 	availableWidth := float64(screenWidth - 80)
 	availableHeight := float64(screenHeight - 80)
 	widthScale := availableWidth / imageWidth
@@ -573,34 +570,34 @@ func (u *UI) Update() error {
 
 	u.resolveTouches()
 	if inpututil.IsKeyJustPressed(ebiten.KeyDown) {
-		if u.currentPlay().Mode == core.ClassicMode {
+		if u.currentState().Mode == core.ClassicMode {
 			return nil
 		}
 		err := u.Controller.Move(view.DirectionUp)
 		_ = err
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyUp) {
-		if u.currentPlay().Mode == core.ClassicMode {
+		if u.currentState().Mode == core.ClassicMode {
 			return nil
 		}
 		err := u.Controller.Move(view.DirectionDown)
 		_ = err
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyLeft) {
-		if u.currentPlay().Mode == core.ClassicMode {
+		if u.currentState().Mode == core.ClassicMode {
 			return nil
 		}
 		err := u.Controller.Move(view.DirectionRight)
 		_ = err
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyRight) {
-		if u.currentPlay().Mode == core.ClassicMode {
+		if u.currentState().Mode == core.ClassicMode {
 			return nil
 		}
 		err := u.Controller.Move(view.DirectionLeft)
 		_ = err
 	}
-	if u.currentPlay().IsWin() {
+	if u.currentState().Phase == view.PhaseWon {
 		u.enterWinScreen()
 	}
 
@@ -610,7 +607,7 @@ func (u *UI) Update() error {
 // Draw draws the UI screen.
 // Draw is called every frame (typically 1/60[s] for 60Hz display).
 func (u *UI) Draw(screen *ebiten.Image) {
-	play := u.currentPlay()
+	state := u.currentState()
 	screenWidth, screenHeight := screen.Bounds().Dx(), screen.Bounds().Dy()
 	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
 
@@ -622,7 +619,7 @@ func (u *UI) Draw(screen *ebiten.Image) {
 			return
 		}
 
-		full := ebiten.NewImageFromImage(play.Image)
+		full := ebiten.NewImageFromImage(state.Image)
 		op := &ebiten.DrawImageOptions{}
 		op.GeoM.Scale(scale, scale)
 		op.GeoM.Translate(boardX, boardY)
@@ -639,42 +636,40 @@ func (u *UI) Draw(screen *ebiten.Image) {
 
 	screen.DrawImage(instructions, opInstructions)
 	u.drawStats(screen)
-	for x, row := range play.Table {
+	for x, row := range state.Table {
 		for y, value := range row {
 			if value == 0 {
 				continue
 			}
-			img := ebiten.NewImageFromImage(play.Tiles[value-1])
+			img := ebiten.NewImageFromImage(state.Tiles[value-1])
 			op := &ebiten.DrawImageOptions{}
 			fX := float64(x)
 			fY := float64(y)
 			op.GeoM.Scale(scale, scale)
-			op.GeoM.Translate(boardX+float64(play.TSize.X)*scale*fY, boardY+float64(play.TSize.Y)*scale*fX)
+			op.GeoM.Translate(boardX+float64(state.TSize.X)*scale*fY, boardY+float64(state.TSize.Y)*scale*fX)
 			screen.DrawImage(img, op)
 
-			invalidRow, invalidCol, invalid := u.Controller.InvalidSelection()
-			if invalid && x == invalidRow && y == invalidCol {
-				overlay := ebiten.NewImage(play.TSize.X, play.TSize.Y)
+			if state.HasInvalid && x == state.InvalidRow && y == state.InvalidCol {
+				overlay := ebiten.NewImage(state.TSize.X, state.TSize.Y)
 				overlay.Fill(color.RGBA{R: 255, G: 70, B: 70, A: 110})
 				overlayOp := &ebiten.DrawImageOptions{}
 				overlayOp.GeoM.Scale(scale, scale)
-				overlayOp.GeoM.Translate(boardX+float64(play.TSize.X)*scale*fY, boardY+float64(play.TSize.Y)*scale*fX)
+				overlayOp.GeoM.Translate(boardX+float64(state.TSize.X)*scale*fY, boardY+float64(state.TSize.Y)*scale*fX)
 				screen.DrawImage(overlay, overlayOp)
 			}
 
-			selectedRow, selectedCol, selected := u.Controller.Selection()
-			if play.Mode == core.ClassicMode && selected && x == selectedRow && y == selectedCol {
-				overlay := ebiten.NewImage(play.TSize.X, play.TSize.Y)
+			if state.Mode == core.ClassicMode && state.HasSelection && x == state.SelectedRow && y == state.SelectedCol {
+				overlay := ebiten.NewImage(state.TSize.X, state.TSize.Y)
 				overlay.Fill(color.RGBA{R: 255, G: 235, B: 80, A: 90})
 				overlayOp := &ebiten.DrawImageOptions{}
 				overlayOp.GeoM.Scale(scale, scale)
-				overlayOp.GeoM.Translate(boardX+float64(play.TSize.X)*scale*fY, boardY+float64(play.TSize.Y)*scale*fX)
+				overlayOp.GeoM.Translate(boardX+float64(state.TSize.X)*scale*fY, boardY+float64(state.TSize.Y)*scale*fX)
 				screen.DrawImage(overlay, overlayOp)
 
-				border := ebiten.NewImage(play.TSize.X, play.TSize.Y)
-				for ix := 0; ix < play.TSize.X; ix++ {
-					for iy := 0; iy < play.TSize.Y; iy++ {
-						if ix < 4 || ix > play.TSize.X-5 || iy < 4 || iy > play.TSize.Y-5 {
+				border := ebiten.NewImage(state.TSize.X, state.TSize.Y)
+				for ix := 0; ix < state.TSize.X; ix++ {
+					for iy := 0; iy < state.TSize.Y; iy++ {
+						if ix < 4 || ix > state.TSize.X-5 || iy < 4 || iy > state.TSize.Y-5 {
 							border.Set(ix, iy, color.RGBA{R: 255, G: 128, B: 0, A: 255})
 						} else {
 							border.Set(ix, iy, color.RGBA{A: 0})
@@ -683,7 +678,7 @@ func (u *UI) Draw(screen *ebiten.Image) {
 				}
 				borderOp := &ebiten.DrawImageOptions{}
 				borderOp.GeoM.Scale(scale, scale)
-				borderOp.GeoM.Translate(boardX+float64(play.TSize.X)*scale*fY, boardY+float64(play.TSize.Y)*scale*fX)
+				borderOp.GeoM.Translate(boardX+float64(state.TSize.X)*scale*fY, boardY+float64(state.TSize.Y)*scale*fX)
 				screen.DrawImage(border, borderOp)
 			}
 		}
@@ -697,7 +692,7 @@ func (u *UI) drawStats(screen *ebiten.Image) {
 	totalSeconds := int(u.elapsedTime() / time.Second)
 	minutes := totalSeconds / 60
 	seconds := totalSeconds % 60
-	stats := fmt.Sprintf("Moves: %d\nTime: %02d:%02d", u.currentPlay().MoveCount, minutes, seconds)
+	stats := fmt.Sprintf("Moves: %d\nTime: %02d:%02d", u.currentState().MoveCount, minutes, seconds)
 	ebitenutil.DebugPrintAt(screen, stats, 20, 20)
 }
 
@@ -761,7 +756,7 @@ func (u *UI) drawWinActions(screen *ebiten.Image, screenWidth, screenHeight int)
 // Layout takes the outside size (e.u., the window size) and returns the (logical) screen size.
 // If you don't have to adjust the screen size with the outside size, just return a fixed size.
 func (u *UI) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight int) {
-	if u == nil || u.currentPlay() == nil {
+	if u == nil || u.Controller == nil {
 		return 800, 600
 	}
 
@@ -779,20 +774,20 @@ func (u *UI) screenSize() (screenWidth, screenHeight int) {
 	}
 
 	const margin = 80
-	play := u.currentPlay()
+	state := u.currentState()
 	if monitor := ebiten.Monitor(); monitor != nil {
 		monitorWidth, monitorHeight := monitor.Size()
 		availableWidth := float64(monitorWidth - margin)
 		availableHeight := float64(monitorHeight - margin)
-		widthScale := availableWidth / float64(play.Size.X)
-		heightScale := availableHeight / float64(play.Size.Y)
+		widthScale := availableWidth / float64(state.Size.X)
+		heightScale := availableHeight / float64(state.Size.Y)
 		scale := math.Min(1, math.Min(widthScale, heightScale))
 		if scale > 0 {
-			return int(float64(play.Size.X)*scale) + margin, int(float64(play.Size.Y)*scale) + margin
+			return int(float64(state.Size.X)*scale) + margin, int(float64(state.Size.Y)*scale) + margin
 		}
 	}
 
-	return play.Size.X + margin, play.Size.Y + margin
+	return state.Size.X + margin, state.Size.Y + margin
 }
 
 // Render initializes and runs the game window, setting the appropriate screen size and title.

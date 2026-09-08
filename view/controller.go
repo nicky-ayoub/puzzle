@@ -2,6 +2,7 @@ package view
 
 import (
 	"fmt"
+	"image"
 	"time"
 
 	"puzzle/core"
@@ -27,6 +28,27 @@ const (
 	PhaseChoosingImage
 	PhaseWon
 )
+
+// State is the read-only rendering state exposed by the controller.
+type State struct {
+	Rows         int
+	Cols         int
+	Table        [][]int
+	Tiles        []image.Image
+	Image        image.Image
+	Size         image.Point
+	TSize        image.Point
+	Mode         core.GameType
+	MoveCount    int
+	Elapsed      time.Duration
+	Phase        Phase
+	SelectedRow  int
+	SelectedCol  int
+	HasSelection bool
+	InvalidRow   int
+	InvalidCol   int
+	HasInvalid   bool
+}
 
 // Controller owns gameplay operations that do not depend on a GUI toolkit.
 type Controller struct {
@@ -57,9 +79,32 @@ func NewController(puzzleSession *session.Session) *Controller {
 	}
 }
 
-// CurrentPlay returns the current puzzle for read-only frontend rendering.
-func (c *Controller) CurrentPlay() *core.Play {
-	return c.play
+// State returns a snapshot for frontend rendering.
+func (c *Controller) State() State {
+	invalid := c.invalid && time.Now().Before(c.invalidUntil)
+	if c.invalid && !invalid {
+		c.invalid = false
+	}
+
+	return State{
+		Rows:         c.play.Rows,
+		Cols:         c.play.Cols,
+		Table:        cloneTable(c.play.Table),
+		Tiles:        append([]image.Image(nil), c.play.Tiles...),
+		Image:        c.play.Image,
+		Size:         c.play.Size,
+		TSize:        c.play.TSize,
+		Mode:         c.play.Mode,
+		MoveCount:    c.play.MoveCount,
+		Elapsed:      c.Elapsed(),
+		Phase:        c.phase,
+		SelectedRow:  c.selectedRow,
+		SelectedCol:  c.selectedCol,
+		HasSelection: c.selected,
+		InvalidRow:   c.invalidRow,
+		InvalidCol:   c.invalidCol,
+		HasInvalid:   invalid,
+	}
 }
 
 // Images returns the available image paths in catalog order.
@@ -226,6 +271,14 @@ func (c *Controller) InvalidSelection() (row, col int, ok bool) {
 		c.invalid = false
 	}
 	return c.invalidRow, c.invalidCol, c.invalid
+}
+
+func cloneTable(table [][]int) [][]int {
+	clone := make([][]int, len(table))
+	for row, values := range table {
+		clone[row] = append([]int(nil), values...)
+	}
+	return clone
 }
 
 // OpenImagePicker enters image selection from the pause phase.

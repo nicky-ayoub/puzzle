@@ -65,8 +65,8 @@ func TestControllerSessionActionsResetPlayAndTimer(t *testing.T) {
 	if err := controller.Replay(); err != nil {
 		t.Fatal(err)
 	}
-	if controller.CurrentPlay().MoveCount != 0 {
-		t.Fatalf("Replay() MoveCount = %d, want 0", controller.CurrentPlay().MoveCount)
+	if controller.State().MoveCount != 0 {
+		t.Fatalf("Replay() MoveCount = %d, want 0", controller.State().MoveCount)
 	}
 	if controller.TimerStarted() {
 		t.Fatal("Replay() left timer started")
@@ -106,5 +106,16 @@ func TestControllerOwnsClassicSelectionAndPausePhase(t *testing.T) {
 	controller.Resume()
 	if controller.Phase() != PhasePlaying {
 		t.Fatalf("Phase() = %v, want playing", controller.Phase())
+	}
+}
+
+func TestControllerStateCopiesBoard(t *testing.T) {
+	controller := NewController(controllerTestSession(t))
+	state := controller.State()
+	original := state.Table[0][0]
+	state.Table[0][0] = original + 100
+
+	if controller.State().Table[0][0] != original {
+		t.Fatal("State() exposed mutable controller board state")
 	}
 }
