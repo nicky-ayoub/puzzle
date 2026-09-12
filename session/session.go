@@ -105,7 +105,7 @@ func newPlay(path string, rows, cols int, mode core.GameType) (*core.Play, error
 	if err != nil {
 		return nil, err
 	}
-	return core.NewPlay(core.ImageSet{
+	return core.NewPlay(assetloader.ImageSet{
 		Image: imageSet.Image,
 		Tiles: imageSet.Tiles,
 		Size:  imageSet.Size,

@@ -29,13 +29,13 @@ func testImagePath(t *testing.T) string {
 	return path
 }
 
-func testImageAssets(t *testing.T, rows, cols int) core.ImageSet {
+func testImageAssets(t *testing.T, rows, cols int) assetloader.ImageSet {
 	t.Helper()
 	imageSet, err := assetloader.Load(testImagePath(t), rows, cols)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return core.ImageSet{
+	return assetloader.ImageSet{
 		Image: imageSet.Image,
 		Tiles: imageSet.Tiles,
 		Size:  imageSet.Size,
@@ -210,10 +210,10 @@ func Test_SwapTiles_AllowsTwoTileSwap(t *testing.T) {
 }
 
 func Test_NewPlayWithSize_RejectsInvalidSizes(t *testing.T) {
-	_, err := core.NewPlay(core.ImageSet{}, 2, 3, core.SliderMode)
+	_, err := core.NewPlay(assetloader.ImageSet{}, 2, 3, core.SliderMode)
 	assert.Error(t, err)
 
-	_, err = core.NewPlay(core.ImageSet{}, 3, 16, core.SliderMode)
+	_, err = core.NewPlay(assetloader.ImageSet{}, 3, 16, core.SliderMode)
 	assert.Error(t, err)
 }
 

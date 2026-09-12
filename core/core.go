@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image"
 	"math/rand"
+	"puzzle/assetloader"
 )
 
 const (
@@ -88,16 +89,16 @@ type Play struct {
 	MoveCount int
 }
 
-// ImageSet contains the prepared image assets needed by a puzzle play.
-type ImageSet struct {
-	Image image.Image
-	Tiles []image.Image
-	Size  image.Point
-	TSize image.Point
-}
+// // ImageSet contains the prepared image assets needed by a puzzle play.
+// type ImageSet struct {
+// 	Image image.Image
+// 	Tiles []image.Image
+// 	Size  image.Point
+// 	TSize image.Point
+// }
 
 // NewPlay creates a play from prepared image assets and game configuration.
-func NewPlay(imageSet ImageSet, rows, cols int, mode GameType) (*Play, error) {
+func NewPlay(imageSet assetloader.ImageSet, rows, cols int, mode GameType) (*Play, error) {
 	mode, err := NormalizeGameType(string(mode))
 	if err != nil {
 		return nil, err
