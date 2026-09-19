@@ -1,0 +1,57 @@
+package application
+
+import (
+	"image"
+	"time"
+
+	"puzzle/core"
+)
+
+// State is the read-only rendering state exposed by the controller.
+type State struct {
+	Rows         int
+	Cols         int
+	Table        [][]int
+	Tiles        []image.Image
+	Image        image.Image
+	Size         image.Point
+	TSize        image.Point
+	Mode         core.GameType
+	MoveCount    int
+	Elapsed      time.Duration
+	Phase        Phase
+	SelectedRow  int
+	SelectedCol  int
+	HasSelection bool
+	InvalidRow   int
+	InvalidCol   int
+	HasInvalid   bool
+}
+
+// State returns a snapshot for frontend rendering.
+func NewState(c *Controller) State {
+	invalid := c.invalid && time.Now().Before(c.invalidUntil)
+	if c.invalid && !invalid {
+		c.invalid = false
+	}
+
+	return State{
+		Rows:         c.play.Rows,
+		Cols:         c.play.Cols,
+		Table:        cloneTable(c.play.Table),
+		Tiles:        append([]image.Image(nil), c.play.Tiles...),
+		Image:        c.play.Image,
+		Size:         c.play.Size,
+		TSize:        c.play.TSize,
+		Mode:         c.play.Mode,
+		MoveCount:    c.play.MoveCount,
+		Elapsed:      c.Elapsed(),
+		Phase:        c.phase,
+		SelectedRow:  c.selectedRow,
+		SelectedCol:  c.selectedCol,
+		HasSelection: c.selected,
+		InvalidRow:   c.invalidRow,
+		InvalidCol:   c.invalidCol,
+		HasInvalid:   invalid,
+	}
+}
