@@ -8,4 +8,5 @@ const (
 	DefaultRows      = 5
 	DefaultCols      = 5
 	DefaultGame      = "slider"
+	DefaultFE        = "ebiten"
 )

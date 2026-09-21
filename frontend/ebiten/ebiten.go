@@ -1,5 +1,5 @@
-// Package ui provides the user interface implementation for the puzzle game using Ebiten.
-package ui
+// Package ebiten provides the user interface implementation for the puzzle game using Ebiten.
+package ebiten
 
 import (
 	"embed"
@@ -794,7 +794,7 @@ func (u *UI) screenSize() (screenWidth, screenHeight int) {
 func (u *UI) Render() {
 	screenWidth, screenHeight := u.Layout(0, 0)
 	ebiten.SetWindowSize(screenWidth, screenHeight)
-	ebiten.SetWindowTitle("Puzzle Game")
+	ebiten.SetWindowTitle("Ebiten Puzzle Game")
 	if err := ebiten.RunGame(u); err != nil {
 		log.Fatal(err)
 	}
