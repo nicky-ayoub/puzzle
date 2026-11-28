@@ -37,7 +37,6 @@ type UI struct {
 	Controller *application.Controller
 
 	instructions image.Image
-	winBanner    image.Image
 	board        *puzzleBoard
 	statsLabel   *widget.Label
 	imageList    *widget.List
@@ -76,16 +75,10 @@ func NewFyneUIWithGameAndImageDir(imagePath string, rows, cols int, mode core.Ga
 	if err != nil {
 		return nil, err
 	}
-	winBanner, err := loadAssetImage("win")
-	if err != nil {
-		return nil, err
-	}
-
 	return &UI{
 		app:          app.New(),
 		Controller:   application.NewController(puzzleSession),
 		instructions: instructions,
-		winBanner:    winBanner,
 		imageChoice:  -1,
 	}, nil
 }
@@ -280,11 +273,17 @@ func (u *UI) gameContent(state application.State) fyne.CanvasObject {
 	u.statsLabel = widget.NewLabel(u.statusText(state))
 
 	headerObjects := []fyne.CanvasObject{u.statsLabel, layout.NewSpacer()}
-	if state.Phase == application.PhasePlaying {
+	switch state.Phase {
+	case application.PhasePlaying:
 		headerObjects = append(headerObjects,
 			widget.NewButton("Pause", u.pauseGame),
 			widget.NewButton("Restart", func() { u.runAction(u.replayImage) }),
 			widget.NewButton("Next image", func() { u.runAction(u.nextImage) }),
+		)
+	case application.PhaseWon:
+		headerObjects = append(headerObjects,
+			widget.NewButton("Next image", func() { u.runAction(u.nextImage) }),
+			widget.NewButton("Replay", func() { u.runAction(u.replayImage) }),
 		)
 	}
 	if state.Phase != application.PhaseWon {
@@ -300,9 +299,13 @@ func (u *UI) buildContent(state application.State, showBanner bool) fyne.CanvasO
 	u.imageList = nil
 	game := u.gameContent(state)
 	if showBanner {
-		banner := canvas.NewImageFromImage(u.winBanner)
-		banner.FillMode = canvas.ImageFillContain
-		return container.NewStack(banner)
+		background := canvas.NewRectangle(color.NRGBA{R: 24, G: 24, B: 24, A: 210})
+		background.CornerRadius = 8
+		message := canvas.NewText("Puzzle solved!", color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+		message.TextSize = 20
+		message.TextStyle = fyne.TextStyle{Bold: true}
+		toast := container.NewStack(background, container.NewPadded(container.NewCenter(message)))
+		return container.NewStack(game, container.NewCenter(container.NewPadded(toast)))
 	}
 
 	switch state.Phase {
@@ -311,7 +314,7 @@ func (u *UI) buildContent(state application.State, showBanner bool) fyne.CanvasO
 	case application.PhaseChoosingImage:
 		return u.withOverlay(game, u.imagePicker())
 	case application.PhaseWon:
-		return u.withOverlay(game, u.winMenu())
+		return game
 	default:
 		return game
 	}
@@ -358,14 +361,6 @@ func (u *UI) imagePicker() fyne.CanvasObject {
 		widget.NewLabelWithStyle("Choose an image", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
 		container.NewGridWrap(fyne.NewSize(520, 360), list),
 		widget.NewButton("Back", u.closeImagePicker),
-	)
-}
-
-func (u *UI) winMenu() fyne.CanvasObject {
-	return container.NewVBox(
-		widget.NewLabelWithStyle("Puzzle solved!", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
-		widget.NewButton("Next image", func() { u.runAction(u.nextImage) }),
-		widget.NewButton("Replay", func() { u.runAction(u.replayImage) }),
 	)
 }
 
