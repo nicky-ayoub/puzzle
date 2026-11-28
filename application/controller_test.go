@@ -84,6 +84,43 @@ func TestControllerSessionActionsResetPlayAndTimer(t *testing.T) {
 	}
 }
 
+func TestControllerSetBoardSizeRequiresPauseAndStartsFreshPlay(t *testing.T) {
+	controller := NewController(controllerTestSession(t))
+	if err := controller.SetBoardSize(4, 4); err == nil {
+		t.Fatal("SetBoardSize succeeded while playing")
+	}
+
+	if err := controller.SwapClassicTiles(0, 0, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	controller.Pause()
+
+	if err := controller.SetBoardSize(2, 2); err == nil {
+		t.Fatal("SetBoardSize accepted an invalid size")
+	}
+	if state := controller.State(); state.Rows != 3 || state.Cols != 3 || state.Phase != PhasePaused {
+		t.Fatalf("invalid SetBoardSize changed state: rows=%d cols=%d phase=%v", state.Rows, state.Cols, state.Phase)
+	}
+
+	if err := controller.SetBoardSize(4, 4); err != nil {
+		t.Fatal(err)
+	}
+	state := controller.State()
+	if state.Rows != 4 || state.Cols != 4 {
+		t.Fatalf("SetBoardSize dimensions = %dx%d, want 4x4", state.Rows, state.Cols)
+	}
+	if state.Mode != core.ClassicMode {
+		t.Fatalf("SetBoardSize mode = %q, want %q", state.Mode, core.ClassicMode)
+	}
+	if state.MoveCount != 0 || state.Phase != PhasePlaying || controller.TimerStarted() {
+		t.Fatalf("SetBoardSize did not start a fresh play: moves=%d phase=%v timerStarted=%t",
+			state.MoveCount, state.Phase, controller.TimerStarted())
+	}
+	if filepath.Base(controller.ImagePath()) != "one.png" {
+		t.Fatalf("SetBoardSize changed image to %q", controller.ImagePath())
+	}
+}
+
 func TestControllerOwnsClassicSelectionAndPausePhase(t *testing.T) {
 	controller := NewController(controllerTestSession(t))
 

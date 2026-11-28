@@ -1,26 +1,64 @@
-# puzzle
+# Puzzle
 
-Puzzle game in Go
+A picture puzzle game written in Go with a Fyne desktop interface. Play a
+sliding puzzle or swap tiles in classic mode.
 
-## Dependencies
-- Go 1.26
-- [Ebiten](https://github.com/hajimehoshi/ebiten/v2)
+## Requirements
+
+- Go 1.26 or newer
+- Fyne v2 (managed through Go modules)
+
+## Run
+
+```sh
+go run .
+```
+
+By default, the game loads the first supported image in the sorted `assets/`
+catalog and starts a 5x5 slider puzzle. Choose an image and board settings on
+the command line:
+
+```sh
+go run . --image /path/to/image.jpg --rows 4 --cols 5 --game classic
+```
+
+Available flags:
+
+| Flag | Purpose | Default |
+| --- | --- | --- |
+| `--image` | Image file to puzzle; if omitted, uses the first catalog image | first image |
+| `--image-dir` | Top-level directory used by the image picker and Next Image | `assets` |
+| `--rows` | Number of board rows (3–15) | `5` |
+| `--cols` | Number of board columns (3–15) | `5` |
+| `--size` | Square board size; overrides `--rows` and `--cols` | unset |
+| `--game` | Game mode: `slider` or `classic` | `slider` |
+
+`PUZZLE_IMAGE_DIR`, `PUZZLE_ROWS`, `PUZZLE_COLS`, `PUZZLE_SIZE`, and
+`PUZZLE_GAME` can provide corresponding environment settings and override the
+matching flags. `PUZZLE_SIZE` overrides both row and column values. The image
+directory contains supported image files at its top level; files are
+discovered in sorted order.
+
+## Controls
+
+- **Slider:** Click an adjacent tile, drag/swipe on the board, or use the arrow
+  keys to move tiles.
+- **Classic:** Click one tile and then another to swap them.
+- **R:** Restart the current image.
+- **N:** Start a puzzle with the next catalog image.
+- **Escape:** Pause, resume, or return from the image picker.
+- **F11:** Toggle fullscreen.
+- **Q:** Quit during play or from the pause menu.
+
+The pause menu also provides image selection and four difficulty presets:
+Easy (3x3), Normal (4x4), Hard (5x5), and Expert (6x6). Choosing a preset
+immediately starts a fresh puzzle with the current image and game mode.
+After a win, use the header actions to replay, move to the next image, or quit.
 
 ## Image scaling
 
-Images are automatically scaled without distortion when they are larger than the current window or fullscreen viewport. Smaller images remain at their natural size; upscaling is not supported. The board always uses the smallest scale needed to fit both dimensions while preserving its aspect ratio.
-
-The initial window uses the current display dimensions to apply the same fit behavior immediately; fullscreen does not require a separate scaling rule.
-
-When `--image` is omitted, the first supported image in the sorted `--image-dir` catalog is used. For example:
-
-```sh
-go run . --image /path/to/image.jpg
-```
-
-The `Next image` action reads supported image files from the top level of `assets/` by default. Use `--image-dir` to select another folder, or set `PUZZLE_IMAGE_DIR`:
-
-```sh
-go run . --image-dir /path/to/images
-```
-
+The board preserves the source image's aspect ratio and is never enlarged
+beyond its natural resolution. Larger images are scaled down to fit the
+available window or fullscreen content area. The window initially uses the
+primary display's reported dimensions (or 1000x760 if unavailable); F11
+switches between windowed and fullscreen modes.

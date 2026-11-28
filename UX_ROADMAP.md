@@ -14,7 +14,7 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 - [x] Natural-size rendering when upscaling is unavailable
 - [x] F11 fullscreen toggle
 - [x] Post-win replay and next-image actions
-- [ ] In-game image selection
+- [x] In-game image selection from the pause menu
 
 ## Priority 1: Replayability
 
@@ -22,8 +22,8 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 - [x] Replace the passive solved-image screen with an interactive result screen.
 - [x] Show `Next image` and `Replay` actions.
-- [ ] Add a `Quit` action to the result screen.
-- [ ] Show the final move count and elapsed time when those systems exist.
+- [x] Add a `Quit` action to the result screen.
+- [x] Show the final move count and elapsed time when those systems exist.
 - [x] Allow keyboard and mouse selection.
 
 **Done when:** A player can solve a puzzle and immediately start another puzzle without restarting the application.
@@ -31,10 +31,10 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 ### 2. In-game image picker
 
 - [x] Discover available images from a configurable top-level folder.
-- [ ] Display image thumbnails or a simple image list.
+- [x] Display a simple image list.
 - [ ] Allow selecting an image before starting a puzzle.
 - [x] Allow changing images from the post-win and pause menus.
-- [ ] Keep `--image` as a useful default/automation option.
+- [x] Keep `--image` as a useful default/automation option.
 
 **Done when:** A player can choose among the bundled images without using the command line.
 
@@ -77,10 +77,10 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 ### 7. Difficulty presets
 
-- [ ] Add presets such as Easy (`3x3`), Normal (`4x4`), Hard (`5x5`), and Expert (`6x6`).
-- [ ] Expose presets in the in-game menu.
-- [ ] Keep explicit row/column command-line options for advanced use.
-- [ ] Ensure every generated slider board is solvable.
+- [x] Add presets such as Easy (`3x3`), Normal (`4x4`), Hard (`5x5`), and Expert (`6x6`).
+- [x] Expose presets in the in-game menu.
+- [x] Keep explicit row/column command-line options for advanced use.
+- [x] Ensure every generated slider board is solvable.
 
 **Done when:** New players can choose a difficulty without knowing board-size flags.
 
@@ -99,17 +99,22 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 - [ ] Give feedback when a slider move is impossible.
 - [ ] Give feedback when a classic selection is invalid.
-- [ ] Use a short visual response first; make sound optional.
-- [ ] Avoid blocking input or changing the board on invalid actions.
+- [x] Use a short visual response first; make sound optional.
+- [x] Avoid blocking input or changing the board on invalid actions.
+
+Slider clicks on non-adjacent tiles currently show a brief visual highlight.
+Keyboard attempts to move beyond the board still need clear feedback. Classic
+mode permits swapping any two distinct tiles, so define what constitutes an
+invalid classic selection before implementing feedback for it.
 
 **Done when:** Every rejected action gives a clear indication that the input was received.
 
 ### 10. Stronger selection and focus feedback
 
-- [ ] Keep the selected classic tile clearly outlined.
+- [x] Keep the selected classic tile clearly outlined.
 - [ ] Show a prompt after the first selection.
 - [ ] Add a brief swap animation or transition.
-- [ ] Ensure the highlight remains correct when the board is scaled.
+- [x] Ensure the highlight remains correct when the board is scaled.
 
 **Done when:** Players can always tell which tile is selected and what the next action should be.
 
@@ -143,15 +148,10 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 ## Suggested Implementation Order
 
-1. Post-win action menu
-2. In-game image picker
-3. Restart and next-image shortcuts
-4. Mouse controls for slider mode
-5. Move counter and timer
-6. Pause/menu overlay
-7. Difficulty presets
-8. Reference-image toggle
-9. Invalid-move feedback
-10. Stronger selection and focus feedback
-11. Animation and sound
-12. Best-score tracking
+1. Allow choosing an image before the first puzzle starts.
+2. Add a non-obscuring reference-image preview and toggle.
+3. Give consistent feedback for invalid keyboard moves; define invalid classic
+   selections if the rules need them.
+4. Add a classic-selection prompt and brief tile-swap animations.
+5. Add optional, configurable game sounds.
+6. Track and display local best scores.

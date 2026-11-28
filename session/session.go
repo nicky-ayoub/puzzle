@@ -81,6 +81,18 @@ func (s *Session) Replay() error {
 	return s.start(s.imagePath)
 }
 
+// SetBoardSize starts a fresh puzzle with the current image and game mode at the requested size.
+func (s *Session) SetBoardSize(rows, cols int) error {
+	play, err := newPlay(s.imagePath, rows, cols, s.mode)
+	if err != nil {
+		return err
+	}
+	s.rows = rows
+	s.cols = cols
+	s.play = play
+	return nil
+}
+
 // Next starts a fresh puzzle using the next cataloged image.
 func (s *Session) Next() error {
 	path, err := s.catalog.Next(s.imagePath)

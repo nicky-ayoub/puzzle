@@ -245,51 +245,59 @@ func (p *Play) Right() error {
 }
 
 func generateClassicTable(rows, cols int) [][]int {
-	t := DefaultClassicTable(rows, cols)
-	for i := 0; i < rows; i++ {
-		for j := 0; j < cols; j++ {
-			x := rand.Intn(rows)
-			y := rand.Intn(cols)
-			t[i][j], t[x][y] = t[x][y], t[i][j]
+	for {
+		t := DefaultClassicTable(rows, cols)
+		for i := 0; i < rows; i++ {
+			for j := 0; j < cols; j++ {
+				x := rand.Intn(rows)
+				y := rand.Intn(cols)
+				t[i][j], t[x][y] = t[x][y], t[i][j]
+			}
+		}
+		if !isSolvedBoard(t, ClassicMode) {
+			return t
 		}
 	}
-	return t
 }
 
 func generateRandomTable(rows, cols int) ([][]int, int, int) {
-	t := DefaultSolvedTable(rows, cols)
-	xEmpty := rows - 1
-	yEmpty := cols - 1
+	for {
+		t := DefaultSolvedTable(rows, cols)
+		xEmpty := rows - 1
+		yEmpty := cols - 1
 
-	for i := 0; i < rows; i++ {
-		for j := 0; j < cols; j++ {
-			x := rand.Intn(rows)
-			y := rand.Intn(cols)
-			t[i][j], t[x][y] = t[x][y], t[i][j]
-			if t[i][j] == 0 {
-				xEmpty = i
-				yEmpty = j
+		for i := 0; i < rows; i++ {
+			for j := 0; j < cols; j++ {
+				x := rand.Intn(rows)
+				y := rand.Intn(cols)
+				t[i][j], t[x][y] = t[x][y], t[i][j]
+				if t[i][j] == 0 {
+					xEmpty = i
+					yEmpty = j
+				}
+				if t[x][y] == 0 {
+					xEmpty = x
+					yEmpty = y
+				}
 			}
-			if t[x][y] == 0 {
-				xEmpty = x
-				yEmpty = y
+		}
+
+		if !solvablePuzzle(t) {
+			t[rows-1][cols-1], t[rows-1][cols-2] = t[rows-1][cols-2], t[rows-1][cols-1]
+			if t[rows-1][cols-1] == 0 {
+				xEmpty = rows - 1
+				yEmpty = cols - 1
 			}
+			if t[rows-1][cols-2] == 0 {
+				xEmpty = rows - 1
+				yEmpty = cols - 2
+			}
+		}
+
+		if !isSolvedBoard(t, SliderMode) {
+			return t, xEmpty, yEmpty
 		}
 	}
-
-	if !solvablePuzzle(t) {
-		t[rows-1][cols-1], t[rows-1][cols-2] = t[rows-1][cols-2], t[rows-1][cols-1]
-		if t[rows-1][cols-1] == 0 {
-			xEmpty = rows - 1
-			yEmpty = cols - 1
-		}
-		if t[rows-1][cols-2] == 0 {
-			xEmpty = rows - 1
-			yEmpty = cols - 2
-		}
-	}
-
-	return t, xEmpty, yEmpty
 }
 
 func solvablePuzzle(t [][]int) bool {

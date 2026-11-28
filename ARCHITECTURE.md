@@ -1,47 +1,60 @@
 # Architecture
 
-## Direction
+## Overview
 
-The application is being prepared for multiple GUI frontends, currently Ebiten and eventually Fyne. The application controller is the sole owner of mutable gameplay state. Frontends translate toolkit events into controller operations and render controller state; they do not mutate the puzzle directly.
+The application currently has one GUI frontend: Fyne. The entry point in
+`main.go` resolves command-line and environment configuration, creates a
+session and application controller, then starts the Fyne window.
 
-## Boundaries
+The controller owns application-level game operations and exposes a state
+snapshot to the frontend. The frontend translates Fyne input events into
+controller commands and renders that snapshot; it does not call puzzle
+mutation methods directly.
 
-- `core` owns puzzle rules, board state, moves, and win detection.
-- `assetloader` owns image decoding and tile slicing.
-- `catalog` owns discovery and ordering of available image files.
-- `session` owns creation and replacement of the current puzzle from catalog selections.
-- `view.Controller` currently owns application gameplay state. It is a transitional location; it may move to `application` when the Fyne frontend is introduced.
-- `view/ui` owns Ebiten input translation, rendering, window lifecycle, and toolkit-specific gesture state.
+## Package boundaries
 
-## Controller Rules
+- `core` defines puzzle state, tile movement, game modes, win detection, and
+  solvable slider-board generation.
+- `assetloader` decodes image files and slices them into tiles.
+- `catalog` discovers supported image files and provides sorted image
+  selection.
+- `session` combines the catalog, image assets, and board settings to create
+  and replace the current puzzle. It preserves the current image and mode when
+  the board size changes.
+- `application` owns the controller, game phase, timer, selection and invalid
+  move state. It exposes a rendering snapshot through `State()`.
+- `frontend/fyne` owns the Fyne window, keyboard and pointer input, layout,
+  rendering, menus, and fullscreen behavior.
 
-- All gameplay mutations go through the controller.
-- The frontend may read controller state for rendering but must not call `core.Play` mutation methods.
-- Timer, pause, image selection, replay, next-image, selection, and win transitions belong to the controller.
-- Rendering-only concerns such as window geometry and transient animation deadlines remain in the frontend.
+## State and command flow
 
-## Frontend State Boundary
+1. `main` parses `--image`, `--image-dir`, `--rows`, `--cols`, `--size`, and
+   `--game`, along with the supported `PUZZLE_*` environment variables.
+2. `session.New` loads the image catalog, selects the requested or default
+   image, asks `assetloader` to decode and slice it, and creates a `core.Play`.
+3. `application.Controller` owns the session and routes game operations such
+   as moves, pause/resume, replay, image selection, and board-size changes.
+   Difficulty changes are accepted while paused and start a fresh board.
+4. The Fyne frontend reads `Controller.State()` to render the board and
+   feedback. Its UI commands call controller methods rather than mutating
+   `core.Play` directly.
 
-`CurrentPlay()` is a transitional rendering accessor. It is intended to be read by the current Ebiten renderer, but returning `*core.Play` does not provide true read-only access in Go: a frontend could still mutate the puzzle and bypass controller rules.
+The state snapshot copies the board table and tile slice before returning
+them. It also exposes the source and tile images, board dimensions, mode,
+move/time information, phase, selection, and temporary invalid-move feedback.
 
-The target boundary is an immutable frontend state snapshot returned by the controller. The snapshot should contain only data needed for rendering and interaction feedback, such as:
+## Fyne frontend
 
-- board dimensions and tile values
-- image and tile assets or stable asset references
-- game mode and move count
-- elapsed time
-- application phase
-- selected tile and invalid-move feedback
+`frontend/fyne` uses a custom board widget and renderer to fit the image and
+tiles within the available content area without upscaling. The same geometry
+is used for pointer hit-testing. Fyne buttons and menus handle pause, image
+selection, difficulty presets, and win actions. The frontend refreshes the
+board and timer display periodically and handles F11 through Fyne's
+fullscreen window API.
 
-Snapshot collections such as the board table must be copied before they are returned. Frontends may render the snapshot but must use controller commands for all mutations. This allows Ebiten and Fyne to share the same application state contract without sharing toolkit-specific rendering code or mutable domain objects.
+## Image handling
 
-## Asset Rules
-
-Image files are loaded and sliced outside `core`. Core receives already loaded image assets when constructing a play. This keeps filesystem and image decoding concerns out of puzzle rules and allows future frontends to use the same application behavior with different resource adapters.
-
-## Migration Sequence
-
-1. Make the controller the authoritative owner of gameplay state and route every Ebiten input path through it.
-2. Extract image loading and slicing behind the `assetloader` package.
-3. Replace `CurrentPlay()` with an immutable frontend state snapshot and keep controller state private.
-4. Move the controller into an application package and add a Fyne adapter.
+Image decoding and slicing live in `assetloader`; puzzle rules consume the
+resulting image and tile assets. The catalog searches the configured
+directory's top level and sorts supported images for predictable defaults
+and Next Image behavior.

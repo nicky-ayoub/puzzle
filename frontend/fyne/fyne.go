@@ -2,9 +2,7 @@
 package fyne
 
 import (
-	"embed"
 	"fmt"
-	"image"
 	"image/color"
 	_ "image/jpeg"
 	_ "image/png"
@@ -28,18 +26,14 @@ import (
 	"github.com/fstanis/screenresolution"
 )
 
-//go:embed assets/*
-var assets embed.FS
-
 type UI struct {
 	app        fyne.App
 	window     fyne.Window
 	Controller *application.Controller
 
-	instructions image.Image
-	board        *puzzleBoard
-	statsLabel   *widget.Label
-	imageList    *widget.List
+	board      *puzzleBoard
+	statsLabel *widget.Label
+	imageList  *widget.List
 
 	imageChoice            int
 	statusMessage          string
@@ -50,6 +44,7 @@ type UI struct {
 	renderedBanner         bool
 	contentBuilt           bool
 	refreshStop            chan struct{}
+	transientTimer         *time.Timer
 }
 
 var colorDim = color.NRGBA{A: 190}
@@ -71,30 +66,11 @@ func NewFyneUIWithGameAndImageDir(imagePath string, rows, cols int, mode core.Ga
 		return nil, err
 	}
 
-	instructions, err := loadAssetImage("instructions")
-	if err != nil {
-		return nil, err
-	}
 	return &UI{
-		app:          app.New(),
-		Controller:   application.NewController(puzzleSession),
-		instructions: instructions,
-		imageChoice:  -1,
+		app:         app.New(),
+		Controller:  application.NewController(puzzleSession),
+		imageChoice: -1,
 	}, nil
-}
-
-func loadAssetImage(name string) (image.Image, error) {
-	file, err := assets.Open("assets/" + name + ".png")
-	if err != nil {
-		return nil, fmt.Errorf("open embedded image %q: %w", name, err)
-	}
-	defer file.Close()
-
-	img, _, err := image.Decode(file)
-	if err != nil {
-		return nil, fmt.Errorf("decode embedded image %q: %w", name, err)
-	}
-	return img, nil
 }
 
 func (u *UI) currentState() application.State {
@@ -130,6 +106,14 @@ func (u *UI) selectImage(index int) error {
 	}
 	u.resetAfterSessionAction()
 	u.refreshContent()
+	return nil
+}
+
+func (u *UI) setDifficulty(size int) error {
+	if err := u.Controller.SetBoardSize(size, size); err != nil {
+		return err
+	}
+	u.resetAfterSessionAction()
 	return nil
 }
 
@@ -284,13 +268,8 @@ func (u *UI) gameContent(state application.State) fyne.CanvasObject {
 		headerObjects = append(headerObjects,
 			widget.NewButton("Next image", func() { u.runAction(u.nextImage) }),
 			widget.NewButton("Replay", func() { u.runAction(u.replayImage) }),
+			widget.NewButton("Quit", u.app.Quit),
 		)
-	}
-	if state.Phase != application.PhaseWon {
-		instructions := canvas.NewImageFromImage(u.instructions)
-		instructions.FillMode = canvas.ImageFillContain
-		instructions.Resize(fyne.NewSize(110, 55))
-		headerObjects = append(headerObjects, instructions)
 	}
 	return container.NewBorder(container.NewHBox(headerObjects...), nil, nil, nil, u.board)
 }
@@ -326,12 +305,26 @@ func (u *UI) withOverlay(background, panel fyne.CanvasObject) fyne.CanvasObject 
 }
 
 func (u *UI) pauseMenu() fyne.CanvasObject {
+	presetButton := func(label string, size int) fyne.CanvasObject {
+		return widget.NewButton(label, func() {
+			u.runAction(func() error { return u.setDifficulty(size) })
+		})
+	}
+
 	return container.NewVBox(
 		widget.NewLabelWithStyle("Paused", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
 		widget.NewButton("Resume", u.resumeGame),
 		widget.NewButton("Restart", func() { u.runAction(u.replayImage) }),
 		widget.NewButton("Choose image", u.openImagePicker),
 		widget.NewButton("Quit", u.app.Quit),
+		widget.NewSeparator(),
+		widget.NewLabelWithStyle("Difficulty", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+		container.NewGridWithColumns(2,
+			presetButton("Easy (3x3)", 3),
+			presetButton("Normal (4x4)", 4),
+			presetButton("Hard (5x5)", 5),
+			presetButton("Expert (6x6)", 6),
+		),
 	)
 }
 
@@ -377,6 +370,56 @@ func (u *UI) statusText(state application.State) string {
 	return text
 }
 
+func (u *UI) refreshStats(state application.State) {
+	if u.statsLabel == nil {
+		return
+	}
+	text := u.statusText(state)
+	if u.statsLabel.Text != text {
+		u.statsLabel.SetText(text)
+	}
+}
+
+func (u *UI) scheduleTransientRefresh(state application.State, showBanner bool) {
+	var next time.Time
+	if state.HasInvalid {
+		next = state.InvalidUntil
+	}
+	if showBanner && (next.IsZero() || u.winBannerUntil.Before(next)) {
+		next = u.winBannerUntil
+	}
+
+	if u.transientTimer != nil {
+		u.transientTimer.Stop()
+		u.transientTimer = nil
+	}
+	if next.IsZero() {
+		return
+	}
+
+	delay := time.Until(next)
+	if delay <= 0 {
+		return
+	}
+	u.transientTimer = time.AfterFunc(delay, func() {
+		fyne.Do(func() {
+			if u.isClosed() {
+				return
+			}
+			u.refreshContent()
+		})
+	})
+}
+
+func (u *UI) isClosed() bool {
+	select {
+	case <-u.refreshStop:
+		return true
+	default:
+		return false
+	}
+}
+
 func (u *UI) refreshContent() {
 	if u.window == nil {
 		return
@@ -388,21 +431,28 @@ func (u *UI) refreshContent() {
 		u.renderedBanner = showBanner
 		u.contentBuilt = true
 		u.window.SetContent(u.buildContent(state, showBanner))
+		u.scheduleTransientRefresh(state, showBanner)
 		return
 	}
 
-	if u.statsLabel != nil {
-		u.statsLabel.SetText(u.statusText(state))
-	}
+	u.refreshStats(state)
 	if u.board != nil {
 		u.board.Refresh()
 	}
+	u.scheduleTransientRefresh(state, showBanner)
 }
 
 func (u *UI) handleKey(event *fyne.KeyEvent) {
 	if event == nil {
 		return
 	}
+	if event.Name == fyne.KeyF11 {
+		if u.window != nil {
+			u.window.SetFullScreen(!u.window.FullScreen())
+		}
+		return
+	}
+
 	phase := u.Controller.Phase()
 	if event.Name == fyne.KeyEscape {
 		switch phase {
@@ -491,14 +541,19 @@ func (u *UI) Run() {
 	u.window.Resize(fyne.NewSize(float32(screenWidth), float32(screenHeight)))
 	u.window.Canvas().SetOnTypedKey(u.handleKey)
 	u.refreshStop = make(chan struct{})
-	u.window.SetOnClosed(func() { close(u.refreshStop) })
+	u.window.SetOnClosed(func() {
+		close(u.refreshStop)
+		if u.transientTimer != nil {
+			u.transientTimer.Stop()
+		}
+	})
 	u.refreshContent()
 	go u.refreshLoop()
 	u.window.ShowAndRun()
 }
 
 func (u *UI) refreshLoop() {
-	ticker := time.NewTicker(250 * time.Millisecond)
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		select {
@@ -506,11 +561,11 @@ func (u *UI) refreshLoop() {
 			return
 		case <-ticker.C:
 			fyne.Do(func() {
-				select {
-				case <-u.refreshStop:
+				if u.isClosed() {
 					return
-				default:
-					u.refreshContent()
+				}
+				if u.Controller.Phase() == application.PhasePlaying && u.Controller.TimerStarted() {
+					u.refreshStats(u.currentState())
 				}
 			})
 		}

@@ -26,13 +26,19 @@ type State struct {
 	InvalidRow   int
 	InvalidCol   int
 	HasInvalid   bool
+	InvalidUntil time.Time
 }
 
 // State returns a snapshot for frontend rendering.
 func NewState(c *Controller) State {
-	invalid := c.invalid && time.Now().Before(c.invalidUntil)
+	now := time.Now()
+	invalid := c.invalid && now.Before(c.invalidUntil)
 	if c.invalid && !invalid {
 		c.invalid = false
+	}
+	invalidUntil := time.Time{}
+	if invalid {
+		invalidUntil = c.invalidUntil
 	}
 
 	return State{
@@ -53,5 +59,6 @@ func NewState(c *Controller) State {
 		InvalidRow:   c.invalidRow,
 		InvalidCol:   c.invalidCol,
 		HasInvalid:   invalid,
+		InvalidUntil: invalidUntil,
 	}
 }

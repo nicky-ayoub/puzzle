@@ -104,6 +104,18 @@ func (c *Controller) Replay() error {
 	return nil
 }
 
+// SetBoardSize starts a fresh puzzle at the requested size while paused.
+func (c *Controller) SetBoardSize(rows, cols int) error {
+	if c.phase != PhasePaused {
+		return fmt.Errorf("board size can only be changed while paused")
+	}
+	if err := c.session.SetBoardSize(rows, cols); err != nil {
+		return err
+	}
+	c.resetAfterSessionAction()
+	return nil
+}
+
 // Next starts a fresh puzzle using the next cataloged image.
 func (c *Controller) Next() error {
 	if err := c.session.Next(); err != nil {

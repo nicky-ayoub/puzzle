@@ -67,6 +67,21 @@ func Test_NewPlay_ReturnAValidPlay(t *testing.T) {
 	assert.NotEqual(t, p.Table, core.DefaultSolvedTable(3, 3))
 }
 
+func Test_NewPlayDoesNotStartSolved(t *testing.T) {
+	imageSet := testImageAssets(t, 3, 3)
+	for _, mode := range []core.GameType{core.SliderMode, core.ClassicMode} {
+		for i := 0; i < 20; i++ {
+			play, err := core.NewPlay(imageSet, 3, 3, mode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if play.IsWin() {
+				t.Fatalf("NewPlay(%q) returned an already-solved board", mode)
+			}
+		}
+	}
+}
+
 func Test_NewPlayWithSize_AllowsValidSizes(t *testing.T) {
 	cwd, err := os.Getwd()
 	if err != nil {
