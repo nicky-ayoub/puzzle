@@ -3,43 +3,30 @@ package core_test
 import (
 	"image"
 	"image/color"
-	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"puzzle/assetloader"
 	"puzzle/core"
+	"puzzle/imagedata"
 
 	"github.com/golangFame/imageslicer"
 	"github.com/stretchr/testify/assert"
 )
 
-func testImagePath(t *testing.T) string {
+func testImageAssets(t *testing.T, rows, cols int) imagedata.ImageSet {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "test.png")
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
+	const tileSize = 10
+	source := image.NewRGBA(image.Rect(0, 0, cols*tileSize, rows*tileSize))
+	tiles := make([]image.Image, rows*cols)
+	for i := range tiles {
+		tiles[i] = image.NewRGBA(image.Rect(0, 0, tileSize, tileSize))
 	}
-	defer file.Close()
-	if err := png.Encode(file, image.NewRGBA(image.Rect(0, 0, 30, 30))); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-func testImageAssets(t *testing.T, rows, cols int) assetloader.ImageSet {
-	t.Helper()
-	imageSet, err := assetloader.Load(testImagePath(t), rows, cols)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return assetloader.ImageSet{
-		Image: imageSet.Image,
-		Tiles: imageSet.Tiles,
-		Size:  imageSet.Size,
-		TSize: imageSet.TSize,
+	return imagedata.ImageSet{
+		Image: source,
+		Tiles: tiles,
+		Size:  source.Bounds().Size(),
+		TSize: image.Pt(tileSize, tileSize),
 	}
 }
 
@@ -225,10 +212,10 @@ func Test_SwapTiles_AllowsTwoTileSwap(t *testing.T) {
 }
 
 func Test_NewPlayWithSize_RejectsInvalidSizes(t *testing.T) {
-	_, err := core.NewPlay(assetloader.ImageSet{}, 2, 3, core.SliderMode)
+	_, err := core.NewPlay(imagedata.ImageSet{}, 2, 3, core.SliderMode)
 	assert.Error(t, err)
 
-	_, err = core.NewPlay(assetloader.ImageSet{}, 3, 16, core.SliderMode)
+	_, err = core.NewPlay(imagedata.ImageSet{}, 3, 16, core.SliderMode)
 	assert.Error(t, err)
 }
 

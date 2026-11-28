@@ -3,7 +3,6 @@ package assetloader
 
 import (
 	"fmt"
-	"image"
 
 	// Register JPEG image formats for decoding.
 	_ "image/jpeg"
@@ -11,29 +10,23 @@ import (
 	_ "image/png"
 
 	"github.com/golangFame/imageslicer"
+
+	"puzzle/imagedata"
 )
 
-// ImageSet contains the source image and the tiles derived from it.
-type ImageSet struct {
-	Image image.Image
-	Tiles []image.Image
-	Size  image.Point
-	TSize image.Point
-}
-
 // Load decodes an image file and slices it into rows by cols tiles.
-func Load(path string, rows, cols int) (ImageSet, error) {
+func Load(path string, rows, cols int) (imagedata.ImageSet, error) {
 	img, err := imageslicer.GetImageFromPath(path)
 	if err != nil {
-		return ImageSet{}, err
+		return imagedata.ImageSet{}, err
 	}
 
 	tiles := imageslicer.Slice(img, imageslicer.Grid{uint(rows), uint(cols)})
 	if len(tiles) == 0 {
-		return ImageSet{}, fmt.Errorf("no tiles generated for image %s", path)
+		return imagedata.ImageSet{}, fmt.Errorf("no tiles generated for image %s", path)
 	}
 
-	return ImageSet{
+	return imagedata.ImageSet{
 		Image: img,
 		Tiles: tiles,
 		Size:  img.Bounds().Size(),

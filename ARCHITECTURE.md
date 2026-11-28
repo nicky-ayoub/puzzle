@@ -15,6 +15,8 @@ mutation methods directly.
 
 - `core` defines puzzle state, tile movement, game modes, win detection, and
   solvable slider-board generation.
+- `imagedata` defines the prepared image-and-tiles contract shared by games
+  and image sources.
 - `assetloader` decodes image files and slices them into tiles.
 - `catalog` discovers supported image files and provides sorted image
   selection.
@@ -31,7 +33,8 @@ mutation methods directly.
 1. `main` parses `--image`, `--image-dir`, `--rows`, `--cols`, `--size`, and
    `--game`, along with the supported `PUZZLE_*` environment variables.
 2. `session.New` loads the image catalog, selects the requested or default
-   image, asks `assetloader` to decode and slice it, and creates a `core.Play`.
+   image, asks `assetloader` to decode and slice it into `imagedata.ImageSet`,
+   and passes that data to `core` to create a `core.Play`.
 3. `application.Controller` owns the session and routes game operations such
    as moves, pause/resume, replay, image selection, and board-size changes.
    Difficulty changes are accepted while paused and start a fresh board.
@@ -54,7 +57,8 @@ fullscreen window API.
 
 ## Image handling
 
-Image decoding and slicing live in `assetloader`; puzzle rules consume the
-resulting image and tile assets. The catalog searches the configured
-directory's top level and sorts supported images for predictable defaults
-and Next Image behavior.
+Image decoding and slicing live in `assetloader`; the reusable
+`imagedata.ImageSet` contract is independent of both the loader and any game.
+Puzzle rules consume that prepared image and tile data. The catalog searches
+the configured directory's top level and sorts supported images for
+predictable defaults and Next Image behavior.
