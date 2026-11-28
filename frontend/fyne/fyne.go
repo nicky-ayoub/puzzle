@@ -1,16 +1,16 @@
-// Package fyne provides the user interface implementation for the puzzle game using Ebiten.
+// Package fyne provides the user interface implementation for the puzzle game using Fyne.
 package fyne
 
 import (
 	"embed"
 	"fmt"
-
-	// Import JPEG image formats for decoding.
+	"image"
+	"image/color"
 	_ "image/jpeg"
-	// Import PNG image format for decoding.
 	_ "image/png"
 	"log"
 	"math"
+	"path/filepath"
 	"time"
 
 	"puzzle/application"
@@ -20,62 +20,47 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/fstanis/screenresolution"
 )
 
 //go:embed assets/*
 var assets embed.FS
 
-// distance between points a and b.
-func distance(xa, ya, xb, yb int) float64 {
-	x := math.Abs(float64(xa - xb))
-	y := math.Abs(float64(ya - yb))
-	return math.Sqrt(x*x + y*y)
-}
-
-type touch struct {
-	originX, originY int
-	currX, currY     int
-}
-
-type pan struct {
-	id int
-
-	prevX, prevY     int
-	originX, originY int
-}
-
-// UI implements Fyne.UI interface.
 type UI struct {
-	app          fyne.App
-	window       fyne.Window
-	Controller   *application.Controller
-	layoutWidth  int
-	layoutHeight int
+	app        fyne.App
+	window     fyne.Window
+	Controller *application.Controller
 
-	touchIDs []int
-	touches  map[int]*touch
-	pan      *pan
+	instructions image.Image
+	winBanner    image.Image
+	board        *puzzleBoard
+	statsLabel   *widget.Label
+	imageList    *widget.List
 
-	currX, currY int
-	mousePressed bool
-	mouseOriginX int
-	mouseOriginY int
-	imageChoice  int
-
-	lastTouchTime  time.Time
-	wonAt          time.Time
-	winBannerUntil time.Time
-	nWasPressed    bool
-	rWasPressed    bool
+	imageChoice            int
+	statusMessage          string
+	suppressImageSelection bool
+	wonAt                  time.Time
+	winBannerUntil         time.Time
+	renderedPhase          application.Phase
+	renderedBanner         bool
+	contentBuilt           bool
+	refreshStop            chan struct{}
 }
+
+var colorDim = color.NRGBA{A: 190}
 
 // NewFyneUIWithSize creates a new UI instance with the specified image path and board size, using the default game mode (slider).
 func NewFyneUIWithSize(imagePath string, rows, cols int) (*UI, error) {
 	return NewFyneUIWithGame(imagePath, rows, cols, core.SliderMode)
 }
 
-// NewFyneUIWithGame creates a new UI instance with the specified image path, board size, and game mode, using the default scale mode (fit).
+// NewFyneUIWithGame creates a new UI instance with the specified image path, board size, and game mode.
 func NewFyneUIWithGame(imagePath string, rows, cols int, mode core.GameType) (*UI, error) {
 	return NewFyneUIWithGameAndImageDir(imagePath, rows, cols, mode, config.DefaultImageDir)
 }
@@ -86,20 +71,46 @@ func NewFyneUIWithGameAndImageDir(imagePath string, rows, cols int, mode core.Ga
 	if err != nil {
 		return nil, err
 	}
-	myApp := app.New()
+
+	instructions, err := loadAssetImage("instructions")
+	if err != nil {
+		return nil, err
+	}
+	winBanner, err := loadAssetImage("win")
+	if err != nil {
+		return nil, err
+	}
+
 	return &UI{
-		app:           myApp,
-		Controller:    application.NewController(puzzleSession),
-		touches:       map[int]*touch{},
-		lastTouchTime: time.Time{},
+		app:          app.New(),
+		Controller:   application.NewController(puzzleSession),
+		instructions: instructions,
+		winBanner:    winBanner,
+		imageChoice:  -1,
 	}, nil
+}
+
+func loadAssetImage(name string) (image.Image, error) {
+	file, err := assets.Open("assets/" + name + ".png")
+	if err != nil {
+		return nil, fmt.Errorf("open embedded image %q: %w", name, err)
+	}
+	defer file.Close()
+
+	img, _, err := image.Decode(file)
+	if err != nil {
+		return nil, fmt.Errorf("decode embedded image %q: %w", name, err)
+	}
+	return img, nil
+}
+
+func (u *UI) currentState() application.State {
+	return u.Controller.State()
 }
 
 func (u *UI) resetAfterSessionAction() {
 	u.wonAt = time.Time{}
 	u.winBannerUntil = time.Time{}
-	u.pan = nil
-	u.mousePressed = false
 }
 
 func (u *UI) replayImage() error {
@@ -107,6 +118,7 @@ func (u *UI) replayImage() error {
 		return err
 	}
 	u.resetAfterSessionAction()
+	u.refreshContent()
 	return nil
 }
 
@@ -115,22 +127,8 @@ func (u *UI) nextImage() error {
 		return err
 	}
 	u.resetAfterSessionAction()
+	u.refreshContent()
 	return nil
-}
-
-func (u *UI) pauseGame() {
-	u.mousePressed = false
-	u.pan = nil
-	u.Controller.Pause()
-}
-
-func (u *UI) resumeGame() {
-	u.Controller.Resume()
-}
-
-func (u *UI) openImagePicker() {
-	u.Controller.OpenImagePicker()
-	u.imageChoice = u.Controller.ImageIndex()
 }
 
 func (u *UI) selectImage(index int) error {
@@ -138,83 +136,94 @@ func (u *UI) selectImage(index int) error {
 		return err
 	}
 	u.resetAfterSessionAction()
+	u.refreshContent()
 	return nil
 }
 
-func (u *UI) handleClassicSelection(x, y int) {
-	if row, col, ok := u.tileAtPoint(x, y); ok {
-		_ = u.Controller.SelectClassicTile(row, col)
+func (u *UI) pauseGame() {
+	u.Controller.Pause()
+	u.refreshContent()
+}
+
+func (u *UI) resumeGame() {
+	u.Controller.Resume()
+	u.refreshContent()
+}
+
+func (u *UI) openImagePicker() {
+	u.Controller.OpenImagePicker()
+	u.imageChoice = u.Controller.ImageIndex()
+	u.refreshContent()
+}
+
+func (u *UI) closeImagePicker() {
+	u.Controller.CloseImagePicker()
+	u.refreshContent()
+}
+
+func (u *UI) handleClassicSelection(row, col int) {
+	_ = u.Controller.SelectClassicTile(row, col)
+	u.afterMove()
+}
+
+func (u *UI) handleSliderSelection(row, col int) {
+	_ = u.Controller.SelectSliderTile(row, col)
+	u.afterMove()
+}
+
+func (u *UI) afterMove() {
+	u.statusMessage = ""
+	if u.Controller.Phase() == application.PhaseWon {
+		u.enterWinScreen()
+		return
 	}
+	u.refreshContent()
 }
 
-func (u *UI) handleSliderSelection(x, y int) {
-	if row, col, ok := u.tileAtPoint(x, y); ok {
-		err := u.Controller.SelectSliderTile(row, col)
-		if err != nil {
-			return
-		}
+func (u *UI) enterWinScreen() {
+	if !u.wonAt.IsZero() {
+		return
 	}
-}
-
-func (u *UI) elapsedTime() time.Duration {
-	return u.Controller.Elapsed()
-}
-
-func (u *UI) stopTimer() {
+	now := time.Now()
+	u.wonAt = now
+	u.winBannerUntil = now.Add(3 * time.Second)
 	u.Controller.StopTimer()
+	u.refreshContent()
 }
 
-func (u *UI) handleSliderDrag(x, y int) {
-	deltaX, deltaY := x-u.mouseOriginX, y-u.mouseOriginY
+func (u *UI) handleSliderDrag(deltaX, deltaY float32) {
+	if math.Abs(float64(deltaX)) < 8 && math.Abs(float64(deltaY)) < 8 {
+		return
+	}
 	direction := application.DirectionRight
-	if abs(deltaX) < abs(deltaY) {
+	if math.Abs(float64(deltaX)) < math.Abs(float64(deltaY)) {
 		if deltaY > 0 {
 			direction = application.DirectionUp
 		} else {
 			direction = application.DirectionDown
 		}
-	} else {
-		if deltaX > 0 {
-			direction = application.DirectionLeft
-		} else {
-			direction = application.DirectionRight
-		}
+	} else if deltaX > 0 {
+		direction = application.DirectionLeft
 	}
-	_ = u.Controller.Move(direction)
-}
-
-func (u *UI) currentState() application.State {
-	return u.Controller.State()
-}
-
-func (u *UI) resolveTouches() {
-	released := false
-
-	// What touches have just ended?
-
-	// What touches are new in this frame?
-
-	// Update the current position of any touches that have
-	// neither begun nor ended in this frame.
-
-	if u.currentState().Mode == core.ClassicMode {
-		if released {
-
-			return
-		}
+	if err := u.Controller.Move(direction); err != nil {
+		u.showError(err)
 	}
-
-	// Trigger game moves when any pan touch has ended.
-
+	u.afterMove()
 }
 
-func (u *UI) tileAtPoint(x, y int) (int, int, bool) {
-	state := u.currentState()
-	screenWidth, screenHeight := u.screenSize()
-	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
-	if float64(x) < boardX || float64(y) < boardY {
+func (u *UI) tileAtPoint(x, y float32) (int, int, bool) {
+	if u.board == nil {
 		return 0, 0, false
 	}
+	state := u.currentState()
+	boardX, boardY, boardWidth, boardHeight, scale := u.boardGeometry(
+		int(u.board.Size().Width), int(u.board.Size().Height),
+	)
+	if scale <= 0 || x < float32(boardX) || y < float32(boardY) ||
+		x >= float32(boardX+boardWidth) || y >= float32(boardY+boardHeight) {
+		return 0, 0, false
+	}
+
 	col := int((float64(x) - boardX) / (float64(state.TSize.X) * scale))
 	row := int((float64(y) - boardY) / (float64(state.TSize.Y) * scale))
 	if row < 0 || row >= state.Rows || col < 0 || col >= state.Cols {
@@ -225,14 +234,13 @@ func (u *UI) tileAtPoint(x, y int) (int, int, bool) {
 
 func (u *UI) boardGeometry(screenWidth, screenHeight int) (boardX, boardY, boardWidth, boardHeight, scale float64) {
 	state := u.currentState()
-	imageWidth := float64(state.Size.X)
-	imageHeight := float64(state.Size.Y)
+	if state.Size.X <= 0 || state.Size.Y <= 0 {
+		return 0, 0, 0, 0, 0
+	}
+
 	availableWidth := float64(screenWidth - 80)
 	availableHeight := float64(screenHeight - 80)
-	widthScale := availableWidth / imageWidth
-	heightScale := availableHeight / imageHeight
-
-	scale = math.Min(widthScale, heightScale)
+	scale = math.Min(availableWidth/float64(state.Size.X), availableHeight/float64(state.Size.Y))
 	if scale > 1 {
 		scale = 1
 	}
@@ -240,486 +248,421 @@ func (u *UI) boardGeometry(screenWidth, screenHeight int) (boardX, boardY, board
 		scale = 1
 	}
 
-	boardWidth = imageWidth * scale
-	boardHeight = imageHeight * scale
+	boardWidth = float64(state.Size.X) * scale
+	boardHeight = float64(state.Size.Y) * scale
 	boardX = (float64(screenWidth) - boardWidth) / 2
 	boardY = (float64(screenHeight) - boardHeight) / 2
 	return
 }
 
-const (
-	winActionNext      = "next"
-	winActionReplay    = "replay"
-	pauseActionResume  = "resume"
-	pauseActionRestart = "restart"
-	pauseActionImages  = "images"
-	pauseActionQuit    = "quit"
-	pauseActionBack    = "back"
-)
-
-func (u *UI) winActionAt(x, y int) string {
-	screenWidth, screenHeight := u.screenSize()
-	buttonWidth := 180
-	buttonHeight := 50
-	buttonY := screenHeight/2 + 80
-	if y < buttonY || y > buttonY+buttonHeight {
-		return ""
-	}
-	if x >= screenWidth/2-buttonWidth-20 && x <= screenWidth/2-20 {
-		return winActionNext
-	}
-	if x >= screenWidth/2+20 && x <= screenWidth/2+buttonWidth+20 {
-		return winActionReplay
-	}
-	return ""
-}
-
-func (u *UI) updateWinActions() error {
-	// if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
-	// 	x, y := ebiten.CursorPosition()
-	// 	switch u.winActionAt(x, y) {
-	// 	case winActionNext:
-	// 		return u.nextImage()
-	// 	case winActionReplay:
-	// 		return u.replayImage()
-	// 	}
-	// }
-	return nil
-}
-
-func (u *UI) pauseActionAt(x, y int) string {
-	screenWidth, screenHeight := u.screenSize()
-	buttonWidth := 240
-	buttonHeight := 44
-	buttonX := screenWidth/2 - buttonWidth/2
-	firstY := screenHeight/2 - 100
-	actions := []string{pauseActionResume, pauseActionRestart, pauseActionImages, pauseActionQuit}
-	for index, action := range actions {
-		buttonY := firstY + index*60
-		if x >= buttonX && x <= buttonX+buttonWidth && y >= buttonY && y <= buttonY+buttonHeight {
-			return action
-		}
-	}
-	return ""
-}
-
-func (u *UI) imageChoiceAt(x, y int) int {
-	screenWidth, _ := u.screenSize()
-	rowHeight := 36
-	listWidth := 520
-	listX := screenWidth/2 - listWidth/2
-	listY := 100
-	if x < listX || x > listX+listWidth || y < listY {
-		return -1
-	}
-	index := (y - listY) / rowHeight
-	if index < 0 || index >= len(u.Controller.Images()) {
-		return -1
-	}
-	return index
-}
-
-func (u *UI) imagePickerBackAt(x, y int) bool {
-	screenWidth, screenHeight := u.screenSize()
-	return x >= screenWidth/2-100 && x <= screenWidth/2+100 && y >= screenHeight-80 && y <= screenHeight-36
-}
-
-func (u *UI) handlePauseAction(action string) error {
-	switch action {
-	case pauseActionResume:
-		u.resumeGame()
-	case pauseActionRestart:
-		return u.replayImage()
-	case pauseActionImages:
-		u.openImagePicker()
-	case pauseActionQuit:
-		return fmt.Errorf("Quit")
-	}
-	return nil
-}
-
-func (u *UI) updatePauseMenu() error {
-	if u.Controller.Phase() == application.PhaseChoosingImage {
-		images := u.Controller.Images()
-		log.Printf("Images : %V", images)
-		// if inpututil.IsKeyJustPressed(ebiten.KeyUp) && len(images) > 0 {
-		// 	u.imageChoice = (u.imageChoice - 1 + len(images)) % len(images)
-		// }
-		// if inpututil.IsKeyJustPressed(ebiten.KeyDown) && len(images) > 0 {
-		// 	u.imageChoice = (u.imageChoice + 1) % len(images)
-		// }
-		// if inpututil.IsKeyJustPressed(ebiten.KeyEnter) {
-		// 	return u.selectImage(u.imageChoice)
-		// }
-		// if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
-		// 	x, y := ebiten.CursorPosition()
-		// 	if index := u.imageChoiceAt(x, y); index >= 0 {
-		// 		return u.selectImage(index)
-		// 	}
-		// 	if u.imagePickerBackAt(x, y) {
-		// 		u.Controller.CloseImagePicker()
-		// 	}
-		// }
-		// u.touchIDs = inpututil.AppendJustReleasedTouchIDs(u.touchIDs[:0])
-		// for _, id := range u.touchIDs {
-		// 	x, y := ebiten.TouchPosition(id)
-		// 	if index := u.imageChoiceAt(x, y); index >= 0 {
-		// 		return u.selectImage(index)
-		// 	}
-		// 	if u.imagePickerBackAt(x, y) {
-		// 		u.Controller.CloseImagePicker()
-		// 	}
-		// }
-		return nil
-	}
-
-	// if inpututil.IsKeyJustPressed(fyne.KeyReturn) {
-	// 	u.resumeGame()
-	// 	return nil
-	// }
-	// if inpututil.IsKeyJustPressed(fyne.KeyR) {
-	// 	return u.replayImage()
-	// }
-	// if inpututil.IsKeyJustPressed(fyne.KeyC) {
-	// 	u.openImagePicker()
-	// 	return nil
-	// }
-	// if inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft) {
-	// 	x, y := ebiten.CursorPosition()
-	// 	return u.handlePauseAction(u.pauseActionAt(x, y))
-	// }
-	// u.touchIDs = inpututil.AppendJustReleasedTouchIDs(u.touchIDs[:0])
-	// for _, id := range u.touchIDs {
-	// 	x, y := ebiten.TouchPosition(id)
-	// 	if err := u.handlePauseAction(u.pauseActionAt(x, y)); err != nil {
-	// 		return err
-	// 	}
-	// }
-	return nil
-}
-
-func (u *UI) enterWinScreen() {
-	if !u.wonAt.IsZero() {
+func (u *UI) showError(err error) {
+	if err == nil {
 		return
 	}
-	now := time.Now()
-	u.stopTimer()
-	u.wonAt = now
-	u.winBannerUntil = now.Add(3 * time.Second)
+	log.Printf("puzzle UI action failed: %v", err)
+	u.statusMessage = err.Error()
+	if u.statsLabel != nil {
+		u.statsLabel.SetText(u.statusText(u.currentState()))
+	}
 }
 
-func abs(x int) int {
-	if x < 0 {
-		return -x
+func (u *UI) runAction(action func() error) {
+	if err := action(); err != nil {
+		u.showError(err)
+	} else {
+		u.statusMessage = ""
 	}
-	return x
+	u.refreshContent()
 }
 
-// // Update proceeds the UI state.
-// // Update is called every tick (1/60 [s] by default).
-// func (u *UI) Update() error {
-// 	// Write your UI's logical update.
-// 	if inpututil.IsKeyJustPressed(ebiten.KeyF11) {
-// 		log.Printf("key F11 pressed; toggling fullscreen")
-// 		ebiten.SetFullscreen(!ebiten.IsFullscreen())
-// 	}
+func (u *UI) gameContent(state application.State) fyne.CanvasObject {
+	u.board = newPuzzleBoard(u)
+	u.statsLabel = widget.NewLabel(u.statusText(state))
 
-// 	if inpututil.IsKeyJustPressed(ebiten.KeyQ) {
-// 		log.Printf("key Q pressed; quitting")
-// 		return fmt.Errorf("Quit")
-// 	}
-
-// 	if u.Controller.Phase() != application.PhaseWon && inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
-// 		if u.Controller.Phase() == application.PhaseChoosingImage {
-// 			u.Controller.CloseImagePicker()
-// 		} else if u.Controller.Phase() == application.PhasePaused {
-// 			u.resumeGame()
-// 		} else {
-// 			u.pauseGame()
-// 		}
-// 		return nil
-// 	}
-// 	if u.Controller.Phase() == application.PhasePaused || u.Controller.Phase() == application.PhaseChoosingImage {
-// 		return u.updatePauseMenu()
-// 	}
-
-// 	nPressed := ebiten.IsKeyPressed(ebiten.KeyN)
-// 	if nPressed && !u.nWasPressed {
-// 		u.nWasPressed = true
-// 		log.Printf("key N pressed; current image=%q index=%d/%d", u.Controller.ImagePath(), u.Controller.ImageIndex(), u.Controller.ImageCount())
-// 		if err := u.nextImage(); err != nil {
-// 			log.Printf("next image failed: %v", err)
-// 			return err
-// 		}
-// 		log.Printf("next image started: %q", u.Controller.ImagePath())
-// 		return nil
-// 	}
-// 	if !nPressed {
-// 		u.nWasPressed = false
-// 	}
-
-// 	rPressed := ebiten.IsKeyPressed(ebiten.KeyR)
-// 	if rPressed && !u.rWasPressed {
-// 		u.rWasPressed = true
-// 		log.Printf("key R pressed; current image=%q", u.Controller.ImagePath())
-// 		if err := u.replayImage(); err != nil {
-// 			log.Printf("replay failed: %v", err)
-// 			return err
-// 		}
-// 		log.Printf("replay started: %q", u.Controller.ImagePath())
-// 		return nil
-// 	}
-// 	if !rPressed {
-// 		u.rWasPressed = false
-// 	}
-// 	if u.Controller.Phase() == application.PhaseWon {
-// 		return u.updateWinActions()
-// 	}
-
-// 	u.resolveTouches()
-// 	if inpututil.IsKeyJustPressed(ebiten.KeyDown) {
-// 		if u.currentState().Mode == core.ClassicMode {
-// 			return nil
-// 		}
-// 		err := u.Controller.Move(application.DirectionUp)
-// 		_ = err
-// 	}
-// 	if inpututil.IsKeyJustPressed(ebiten.KeyUp) {
-// 		if u.currentState().Mode == core.ClassicMode {
-// 			return nil
-// 		}
-// 		err := u.Controller.Move(application.DirectionDown)
-// 		_ = err
-// 	}
-// 	if inpututil.IsKeyJustPressed(ebiten.KeyLeft) {
-// 		if u.currentState().Mode == core.ClassicMode {
-// 			return nil
-// 		}
-// 		err := u.Controller.Move(application.DirectionRight)
-// 		_ = err
-// 	}
-// 	if inpututil.IsKeyJustPressed(ebiten.KeyRight) {
-// 		if u.currentState().Mode == core.ClassicMode {
-// 			return nil
-// 		}
-// 		err := u.Controller.Move(application.DirectionLeft)
-// 		_ = err
-// 	}
-// 	if u.currentState().Phase == application.PhaseWon {
-// 		u.enterWinScreen()
-// 	}
-
-// 	return nil
-// }
-
-// // Draw draws the UI screen.
-// // Draw is called every frame (typically 1/60[s] for 60Hz display).
-// func (u *UI) Draw(screen *ebiten.Image) {
-// 	state := u.currentState()
-// 	screenWidth, screenHeight := screen.Bounds().Dx(), screen.Bounds().Dy()
-// 	boardX, boardY, _, _, scale := u.boardGeometry(screenWidth, screenHeight)
-
-// 	if u.Controller.Phase() == application.PhaseWon {
-// 		if time.Now().Before(u.winBannerUntil) {
-// 			screen.Clear()
-// 			img := loadImage("win")
-// 			screen.DrawImage(img, nil)
-// 			return
-// 		}
-
-// 		full := ebiten.NewImageFromImage(state.Image)
-// 		op := &ebiten.DrawImageOptions{}
-// 		op.GeoM.Scale(scale, scale)
-// 		op.GeoM.Translate(boardX, boardY)
-// 		screen.DrawImage(full, op)
-// 		u.drawWinActions(screen, screenWidth, screenHeight)
-// 		u.drawStats(screen)
-// 		return
-// 	}
-
-// 	instructions := loadImage("instructions")
-// 	opInstructions := &ebiten.DrawImageOptions{}
-// 	opInstructions.GeoM.Translate(float64(screenWidth)-220, 20)
-// 	opInstructions.GeoM.Scale(0.5, 0.5)
-
-// 	screen.DrawImage(instructions, opInstructions)
-// 	u.drawStats(screen)
-// 	for x, row := range state.Table {
-// 		for y, value := range row {
-// 			if value == 0 {
-// 				continue
-// 			}
-// 			img := ebiten.NewImageFromImage(state.Tiles[value-1])
-// 			op := &ebiten.DrawImageOptions{}
-// 			fX := float64(x)
-// 			fY := float64(y)
-// 			op.GeoM.Scale(scale, scale)
-// 			op.GeoM.Translate(boardX+float64(state.TSize.X)*scale*fY, boardY+float64(state.TSize.Y)*scale*fX)
-// 			screen.DrawImage(img, op)
-
-// 			if state.HasInvalid && x == state.InvalidRow && y == state.InvalidCol {
-// 				overlay := ebiten.NewImage(state.TSize.X, state.TSize.Y)
-// 				overlay.Fill(color.RGBA{R: 255, G: 70, B: 70, A: 110})
-// 				overlayOp := &ebiten.DrawImageOptions{}
-// 				overlayOp.GeoM.Scale(scale, scale)
-// 				overlayOp.GeoM.Translate(boardX+float64(state.TSize.X)*scale*fY, boardY+float64(state.TSize.Y)*scale*fX)
-// 				screen.DrawImage(overlay, overlayOp)
-// 			}
-
-// 			if state.Mode == core.ClassicMode && state.HasSelection && x == state.SelectedRow && y == state.SelectedCol {
-// 				overlay := ebiten.NewImage(state.TSize.X, state.TSize.Y)
-// 				overlay.Fill(color.RGBA{R: 255, G: 235, B: 80, A: 90})
-// 				overlayOp := &ebiten.DrawImageOptions{}
-// 				overlayOp.GeoM.Scale(scale, scale)
-// 				overlayOp.GeoM.Translate(boardX+float64(state.TSize.X)*scale*fY, boardY+float64(state.TSize.Y)*scale*fX)
-// 				screen.DrawImage(overlay, overlayOp)
-
-// 				border := ebiten.NewImage(state.TSize.X, state.TSize.Y)
-// 				for ix := 0; ix < state.TSize.X; ix++ {
-// 					for iy := 0; iy < state.TSize.Y; iy++ {
-// 						if ix < 4 || ix > state.TSize.X-5 || iy < 4 || iy > state.TSize.Y-5 {
-// 							border.Set(ix, iy, color.RGBA{R: 255, G: 128, B: 0, A: 255})
-// 						} else {
-// 							border.Set(ix, iy, color.RGBA{A: 0})
-// 						}
-// 					}
-// 				}
-// 				borderOp := &ebiten.DrawImageOptions{}
-// 				borderOp.GeoM.Scale(scale, scale)
-// 				borderOp.GeoM.Translate(boardX+float64(state.TSize.X)*scale*fY, boardY+float64(state.TSize.Y)*scale*fX)
-// 				screen.DrawImage(border, borderOp)
-// 			}
-// 		}
-// 	}
-// 	if u.Controller.Phase() == application.PhasePaused || u.Controller.Phase() == application.PhaseChoosingImage {
-// 		u.drawPauseMenu(screen)
-// 	}
-// }
-
-// func (u *UI) drawStats(screen *ebiten.Image) {
-// 	totalSeconds := int(u.elapsedTime() / time.Second)
-// 	minutes := totalSeconds / 60
-// 	seconds := totalSeconds % 60
-// 	stats := fmt.Sprintf("Moves: %d\nTime: %02d:%02d", u.currentState().MoveCount, minutes, seconds)
-// 	log.Printf("Stats : %s", stats)
-// }
-
-//func (u *UI) drawPauseMenu(screen *ebiten.Image) {
-// screenWidth, screenHeight := screen.Bounds().Dx(), screen.Bounds().Dy()
-// vector.DrawFilledRect(screen, 0, 0, float32(screenWidth), float32(screenHeight), color.RGBA{A: 190}, true)
-// if u.Controller.Phase() == application.PhaseChoosingImage {
-// 	listWidth := 520
-// 	listX := screenWidth/2 - listWidth/2
-// 	listY := 100
-// 	rowHeight := 36
-// 	for index, path := range u.Controller.Images() {
-// 		rowY := listY + index*rowHeight
-// 		if index == u.imageChoice {
-// 			vector.DrawFilledRect(screen, float32(listX), float32(rowY), float32(listWidth), float32(rowHeight-2), color.RGBA{R: 55, G: 90, B: 150, A: 255}, true)
-// 		}
-// 		//ebitenutil.DebugPrintAt(screen, filepath.Base(path), listX+16, rowY+10)
-// 	}
-// 	vector.DrawFilledRect(screen, float32(screenWidth/2-100), float32(screenHeight-80), 200, 44, color.RGBA{R: 90, G: 90, B: 90, A: 255}, true)
-// 	//ebitenutil.DebugPrintAt(screen, "Back", screenWidth/2-16, screenHeight-64)
-// 	return
-// }
-
-// //ebitenutil.DebugPrintAt(screen, "Paused", screenWidth/2-28, screenHeight/2-150)
-// actions := []struct {
-// 	label string
-// 	color color.RGBA
-// }{
-// 	{"Resume", color.RGBA{R: 45, G: 120, B: 75, A: 255}},
-// 	{"Restart", color.RGBA{R: 55, G: 90, B: 150, A: 255}},
-// 	{"Choose image", color.RGBA{R: 95, G: 80, B: 145, A: 255}},
-// 	{"Quit", color.RGBA{R: 145, G: 65, B: 65, A: 255}},
-// }
-// buttonWidth := 240
-// buttonHeight := 44
-// buttonX := screenWidth/2 - buttonWidth/2
-// firstY := screenHeight/2 - 100
-// for index, action := range actions {
-// 	buttonY := firstY + index*60
-// 	vector.DrawFilledRect(screen, float32(buttonX), float32(buttonY), float32(buttonWidth), float32(buttonHeight), action.color, true)
-// 	//ebitenutil.DebugPrintAt(screen, action.label, buttonX+buttonWidth/2-len(action.label)*3, buttonY+15)
-// }
-//}
-
-//func (u *UI) drawWinActions(screen *ebiten.Image, screenWidth, screenHeight int) {
-// buttonWidth := 180
-// buttonHeight := 50
-// buttonY := screenHeight/2 + 80
-// nextX := screenWidth/2 - buttonWidth - 20
-// replayX := screenWidth/2 + 20
-
-// vector.DrawFilledRect(screen, 0, 0, float32(screenWidth), float32(screenHeight), color.RGBA{A: 150}, true)
-// //ebitenutil.DebugPrintAt(screen, "Puzzle solved!", screenWidth/2-70, screenHeight/2-50)
-// vector.DrawFilledRect(screen, float32(nextX), float32(buttonY), float32(buttonWidth), float32(buttonHeight), color.RGBA{R: 45, G: 120, B: 75, A: 255}, true)
-// vector.DrawFilledRect(screen, float32(replayX), float32(buttonY), float32(buttonWidth), float32(buttonHeight), color.RGBA{R: 55, G: 90, B: 150, A: 255}, true)
-// //ebitenutil.DebugPrintAt(screen, "N  Next image", nextX+35, buttonY+20)
-// //ebitenutil.DebugPrintAt(screen, "R  Replay", replayX+50, buttonY+20)
-//}
-
-// Layout takes the outside size (e.u., the window size) and returns the (logical) screen size.
-// If you don't have to adjust the screen size with the outside size, just return a fixed size.
-func (u *UI) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight int) {
-	if u == nil || u.Controller == nil {
-		return 800, 600
+	headerObjects := []fyne.CanvasObject{u.statsLabel, layout.NewSpacer()}
+	if state.Phase == application.PhasePlaying {
+		headerObjects = append(headerObjects,
+			widget.NewButton("Pause", u.pauseGame),
+			widget.NewButton("Restart", func() { u.runAction(u.replayImage) }),
+			widget.NewButton("Next image", func() { u.runAction(u.nextImage) }),
+		)
 	}
-
-	if outsideWidth <= 0 || outsideHeight <= 0 {
-		return u.screenSize()
+	if state.Phase != application.PhaseWon {
+		instructions := canvas.NewImageFromImage(u.instructions)
+		instructions.FillMode = canvas.ImageFillContain
+		instructions.Resize(fyne.NewSize(110, 55))
+		headerObjects = append(headerObjects, instructions)
 	}
-	screenWidth, screenHeight = outsideWidth, outsideHeight
-	u.layoutWidth, u.layoutHeight = screenWidth, screenHeight
-	return screenWidth, screenHeight
+	return container.NewBorder(container.NewHBox(headerObjects...), nil, nil, nil, u.board)
 }
 
-func (u *UI) screenSize() (screenWidth, screenHeight int) {
-	if u.layoutWidth > 0 && u.layoutHeight > 0 {
-		return u.layoutWidth, u.layoutHeight
+func (u *UI) buildContent(state application.State, showBanner bool) fyne.CanvasObject {
+	u.imageList = nil
+	game := u.gameContent(state)
+	if showBanner {
+		banner := canvas.NewImageFromImage(u.winBanner)
+		banner.FillMode = canvas.ImageFillContain
+		return container.NewStack(banner)
 	}
 
-	const margin = 80
+	switch state.Phase {
+	case application.PhasePaused:
+		return u.withOverlay(game, u.pauseMenu())
+	case application.PhaseChoosingImage:
+		return u.withOverlay(game, u.imagePicker())
+	case application.PhaseWon:
+		return u.withOverlay(game, u.winMenu())
+	default:
+		return game
+	}
+}
+
+func (u *UI) withOverlay(background, panel fyne.CanvasObject) fyne.CanvasObject {
+	dim := canvas.NewRectangle(colorDim)
+	return container.NewStack(background, dim, container.NewCenter(container.NewPadded(panel)))
+}
+
+func (u *UI) pauseMenu() fyne.CanvasObject {
+	return container.NewVBox(
+		widget.NewLabelWithStyle("Paused", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+		widget.NewButton("Resume", u.resumeGame),
+		widget.NewButton("Restart", func() { u.runAction(u.replayImage) }),
+		widget.NewButton("Choose image", u.openImagePicker),
+		widget.NewButton("Quit", u.app.Quit),
+	)
+}
+
+func (u *UI) imagePicker() fyne.CanvasObject {
+	images := u.Controller.Images()
+	list := widget.NewList(
+		func() int { return len(images) },
+		func() fyne.CanvasObject { return widget.NewLabel("") },
+		func(id widget.ListItemID, object fyne.CanvasObject) {
+			object.(*widget.Label).SetText(filepath.Base(images[id]))
+		},
+	)
+	u.imageList = list
+	list.OnSelected = func(id widget.ListItemID) {
+		if u.suppressImageSelection {
+			return
+		}
+		u.runAction(func() error { return u.selectImage(int(id)) })
+	}
+	if u.imageChoice >= 0 && u.imageChoice < len(images) {
+		u.suppressImageSelection = true
+		list.Select(widget.ListItemID(u.imageChoice))
+		u.suppressImageSelection = false
+	}
+
+	return container.NewVBox(
+		widget.NewLabelWithStyle("Choose an image", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+		container.NewGridWrap(fyne.NewSize(520, 360), list),
+		widget.NewButton("Back", u.closeImagePicker),
+	)
+}
+
+func (u *UI) winMenu() fyne.CanvasObject {
+	return container.NewVBox(
+		widget.NewLabelWithStyle("Puzzle solved!", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+		widget.NewButton("Next image", func() { u.runAction(u.nextImage) }),
+		widget.NewButton("Replay", func() { u.runAction(u.replayImage) }),
+	)
+}
+
+func statsText(state application.State) string {
+	totalSeconds := int(state.Elapsed / time.Second)
+	return fmt.Sprintf("Moves: %d\nTime: %02d:%02d", state.MoveCount, totalSeconds/60, totalSeconds%60)
+}
+
+func (u *UI) statusText(state application.State) string {
+	text := statsText(state)
+	if u.statusMessage != "" {
+		text += "\nError: " + u.statusMessage
+	}
+	return text
+}
+
+func (u *UI) refreshContent() {
+	if u.window == nil {
+		return
+	}
 	state := u.currentState()
-	// if monitor := ebiten.Monitor(); monitor != nil {
-	// 	monitorWidth, monitorHeight := monitor.Size()
-	// 	availableWidth := float64(monitorWidth - margin)
-	// 	availableHeight := float64(monitorHeight - margin)
-	// 	widthScale := availableWidth / float64(state.Size.X)
-	// 	heightScale := availableHeight / float64(state.Size.Y)
-	// 	scale := math.Min(1, math.Min(widthScale, heightScale))
-	// 	if scale > 0 {
-	// 		return int(float64(state.Size.X)*scale) + margin, int(float64(state.Size.Y)*scale) + margin
-	// 	}
-	// }
+	showBanner := state.Phase == application.PhaseWon && time.Now().Before(u.winBannerUntil)
+	if !u.contentBuilt || state.Phase != u.renderedPhase || showBanner != u.renderedBanner {
+		u.renderedPhase = state.Phase
+		u.renderedBanner = showBanner
+		u.contentBuilt = true
+		u.window.SetContent(u.buildContent(state, showBanner))
+		return
+	}
 
-	return state.Size.X + margin, state.Size.Y + margin
+	if u.statsLabel != nil {
+		u.statsLabel.SetText(u.statusText(state))
+	}
+	if u.board != nil {
+		u.board.Refresh()
+	}
 }
 
-// Render initializes and runs the game window, setting the appropriate screen size and title.
-func (u *UI) Render() {
-	screenWidth, screenHeight := u.Layout(0, 0)
-	log.Printf("Screen dimensions :  %d x %d", screenWidth, screenHeight)
-	//u.SetWindowSize(screenWidth, screenHeight)
-	u.window = u.app.NewWindow("Fyne Puzzle Game")
+func (u *UI) handleKey(event *fyne.KeyEvent) {
+	if event == nil {
+		return
+	}
+	phase := u.Controller.Phase()
+	if event.Name == fyne.KeyEscape {
+		switch phase {
+		case application.PhaseChoosingImage:
+			u.closeImagePicker()
+		case application.PhasePaused:
+			u.resumeGame()
+		case application.PhasePlaying:
+			u.pauseGame()
+		}
+		return
+	}
 
-	u.window.SetContent(widget.NewLabel("Hello World!"))
+	if phase == application.PhaseChoosingImage {
+		images := u.Controller.Images()
+		switch event.Name {
+		case fyne.KeyDown:
+			if len(images) > 0 {
+				u.imageChoice = (u.imageChoice + 1) % len(images)
+			}
+		case fyne.KeyUp:
+			if len(images) > 0 {
+				u.imageChoice = (u.imageChoice - 1 + len(images)) % len(images)
+			}
+		case fyne.KeyReturn, fyne.KeyEnter:
+			if u.imageChoice >= 0 {
+				u.runAction(func() error { return u.selectImage(u.imageChoice) })
+			}
+		}
+		if u.imageList != nil && u.imageChoice >= 0 {
+			u.suppressImageSelection = true
+			u.imageList.Select(widget.ListItemID(u.imageChoice))
+			u.suppressImageSelection = false
+		}
+		return
+	}
+
+	if phase == application.PhasePaused {
+		if event.Name == fyne.KeyQ {
+			u.app.Quit()
+		}
+		return
+	}
+
+	switch event.Name {
+	case fyne.KeyQ:
+		u.app.Quit()
+	case fyne.KeyN:
+		u.runAction(u.nextImage)
+	case fyne.KeyR:
+		u.runAction(u.replayImage)
+	case fyne.KeyUp:
+		u.move(application.DirectionDown)
+	case fyne.KeyDown:
+		u.move(application.DirectionUp)
+	case fyne.KeyLeft:
+		u.move(application.DirectionRight)
+	case fyne.KeyRight:
+		u.move(application.DirectionLeft)
+	}
+}
+
+func (u *UI) move(direction application.Direction) {
+	if u.Controller.Phase() != application.PhasePlaying || u.currentState().Mode == core.ClassicMode {
+		return
+	}
+	if err := u.Controller.Move(direction); err != nil {
+		u.showError(err)
+	}
+	u.afterMove()
+}
+
+func (u *UI) screenSize() (int, int) {
+	const fallbackWidth, fallbackHeight = 1000, 760
+	resolution := screenresolution.GetPrimary()
+	if resolution == nil || resolution.Width <= 0 || resolution.Height <= 0 {
+		return fallbackWidth, fallbackHeight
+	}
+	return resolution.Width, resolution.Height
+}
+
+// Run initializes and runs the Fyne game window.
+func (u *UI) Run() {
+	screenWidth, screenHeight := u.screenSize()
+	u.window = u.app.NewWindow("Fyne Puzzle Game")
+	u.window.Resize(fyne.NewSize(float32(screenWidth), float32(screenHeight)))
+	u.window.Canvas().SetOnTypedKey(u.handleKey)
+	u.refreshStop = make(chan struct{})
+	u.window.SetOnClosed(func() { close(u.refreshStop) })
+	u.refreshContent()
+	go u.refreshLoop()
 	u.window.ShowAndRun()
 }
 
-// func loadImage(name string) *ebiten.Image {
-// 	fName := fmt.Sprintf("assets/%s.png", name)
-// 	f, err := assets.Open(fName)
-// 	if err != nil {
-// 		panic(err)
-// 	}
-// 	defer f.Close()
+func (u *UI) refreshLoop() {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-u.refreshStop:
+			return
+		case <-ticker.C:
+			fyne.Do(func() {
+				select {
+				case <-u.refreshStop:
+					return
+				default:
+					u.refreshContent()
+				}
+			})
+		}
+	}
+}
 
-// 	img, _, err := image.Decode(f)
-// 	if err != nil {
-// 		panic(err)
-// 	}
+type puzzleBoard struct {
+	widget.BaseWidget
+	ui         *UI
+	dragged    fyne.Delta
+	isDragging bool
+}
 
-// 	return ebiten.NewImageFromImage(img)
-// }
+func newPuzzleBoard(ui *UI) *puzzleBoard {
+	board := &puzzleBoard{ui: ui}
+	board.ExtendBaseWidget(board)
+	return board
+}
+
+func (b *puzzleBoard) CreateRenderer() fyne.WidgetRenderer {
+	return &puzzleBoardRenderer{board: b}
+}
+
+func (b *puzzleBoard) Tapped(event *fyne.PointEvent) {
+	if b.ui.Controller.Phase() != application.PhasePlaying {
+		return
+	}
+	row, col, ok := b.ui.tileAtPoint(event.Position.X, event.Position.Y)
+	if !ok {
+		return
+	}
+	switch b.ui.currentState().Mode {
+	case core.ClassicMode:
+		b.ui.handleClassicSelection(row, col)
+	default:
+		b.ui.handleSliderSelection(row, col)
+	}
+}
+
+func (b *puzzleBoard) Dragged(event *fyne.DragEvent) {
+	b.isDragging = true
+	b.dragged.DX += event.Dragged.DX
+	b.dragged.DY += event.Dragged.DY
+}
+
+func (b *puzzleBoard) DragEnd() {
+	if b.isDragging && b.ui.Controller.Phase() == application.PhasePlaying &&
+		b.ui.currentState().Mode == core.SliderMode {
+		b.ui.handleSliderDrag(b.dragged.DX, b.dragged.DY)
+	}
+	b.dragged = fyne.Delta{}
+	b.isDragging = false
+}
+
+type puzzleBoardRenderer struct {
+	board   *puzzleBoard
+	objects []fyne.CanvasObject
+}
+
+func (r *puzzleBoardRenderer) Destroy() {}
+
+func (r *puzzleBoardRenderer) Layout(size fyne.Size) {
+	r.rebuild(size)
+}
+
+func (r *puzzleBoardRenderer) MinSize() fyne.Size {
+	return fyne.NewSize(160, 160)
+}
+
+func (r *puzzleBoardRenderer) Objects() []fyne.CanvasObject {
+	return r.objects
+}
+
+func (r *puzzleBoardRenderer) Refresh() {
+	r.rebuild(r.board.Size())
+	for _, object := range r.objects {
+		object.Refresh()
+	}
+}
+
+func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
+	objects := []fyne.CanvasObject{}
+	background := canvas.NewRectangle(color.NRGBA{R: 24, G: 24, B: 24, A: 255})
+	background.Resize(size)
+	objects = append(objects, background)
+
+	state := r.board.ui.currentState()
+	boardX, boardY, boardWidth, boardHeight, scale := r.board.ui.boardGeometry(
+		int(size.Width), int(size.Height),
+	)
+	if scale <= 0 {
+		r.objects = objects
+		return
+	}
+
+	if state.Phase == application.PhaseWon {
+		imageObject := canvas.NewImageFromImage(state.Image)
+		imageObject.FillMode = canvas.ImageFillStretch
+		imageObject.Move(fyne.NewPos(float32(boardX), float32(boardY)))
+		imageObject.Resize(fyne.NewSize(float32(boardWidth), float32(boardHeight)))
+		objects = append(objects, imageObject)
+		r.objects = objects
+		return
+	}
+
+	for row, values := range state.Table {
+		for col, value := range values {
+			if value == 0 || value-1 < 0 || value-1 >= len(state.Tiles) {
+				continue
+			}
+			x := boardX + float64(col)*float64(state.TSize.X)*scale
+			y := boardY + float64(row)*float64(state.TSize.Y)*scale
+			tileSize := fyne.NewSize(
+				float32(float64(state.TSize.X)*scale),
+				float32(float64(state.TSize.Y)*scale),
+			)
+			position := fyne.NewPos(float32(x), float32(y))
+
+			tile := canvas.NewImageFromImage(state.Tiles[value-1])
+			tile.FillMode = canvas.ImageFillStretch
+			tile.Move(position)
+			tile.Resize(tileSize)
+			objects = append(objects, tile)
+
+			if state.HasInvalid && row == state.InvalidRow && col == state.InvalidCol {
+				objects = append(objects, boardRect(position, tileSize, color.NRGBA{R: 255, G: 70, B: 70, A: 110}))
+			}
+
+			if state.Mode == core.ClassicMode && state.HasSelection &&
+				row == state.SelectedRow && col == state.SelectedCol {
+				objects = append(objects, boardRect(position, tileSize, color.NRGBA{R: 255, G: 235, B: 80, A: 90}))
+				border := float32(math.Min(4*scale, math.Min(float64(tileSize.Width/3), float64(tileSize.Height/3))))
+				objects = append(objects,
+					boardRect(position, fyne.NewSize(tileSize.Width, border), color.NRGBA{R: 255, G: 128, B: 0, A: 255}),
+					boardRect(fyne.NewPos(position.X, position.Y+tileSize.Height-border), fyne.NewSize(tileSize.Width, border), color.NRGBA{R: 255, G: 128, B: 0, A: 255}),
+					boardRect(position, fyne.NewSize(border, tileSize.Height), color.NRGBA{R: 255, G: 128, B: 0, A: 255}),
+					boardRect(fyne.NewPos(position.X+tileSize.Width-border, position.Y), fyne.NewSize(border, tileSize.Height), color.NRGBA{R: 255, G: 128, B: 0, A: 255}),
+				)
+			}
+		}
+	}
+	r.objects = objects
+}
+
+func boardRect(position fyne.Position, size fyne.Size, fill color.Color) *canvas.Rectangle {
+	rect := canvas.NewRectangle(fill)
+	rect.Move(position)
+	rect.Resize(size)
+	return rect
+}

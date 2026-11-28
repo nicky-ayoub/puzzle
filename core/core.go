@@ -15,18 +15,12 @@ const (
 
 // GameType represents the type of puzzle game, either slider or classic.
 type GameType string
-type FEType string
 
 const (
 	// SliderMode represents the sliding puzzle game mode.
 	SliderMode GameType = "slider"
 	// ClassicMode represents the classic puzzle game mode.
 	ClassicMode GameType = "classic"
-
-	// EbitenFE represents the Ebiten frontend type.
-	EbitenFE FEType = "ebiten"
-	// FyneFE represents the Fyne frontend type.
-	FyneFE FEType = "fyne"
 )
 
 // NormalizeGameType converts a string representation of the game mode into a GameType value.
@@ -38,18 +32,6 @@ func NormalizeGameType(mode string) (GameType, error) {
 		return ClassicMode, nil
 	default:
 		return "", fmt.Errorf("unsupported game type %q: expected slider or classic", mode)
-	}
-}
-
-// NormalizeFEType converts a string representation of the game mode into a FEType value.
-func NormalizeFEType(mode string) (FEType, error) {
-	switch mode {
-	case string(EbitenFE), "":
-		return EbitenFE, nil
-	case string(FyneFE):
-		return FyneFE, nil
-	default:
-		return "", fmt.Errorf("unsupported front end type %q: expected ebiten or fyne", mode)
 	}
 }
 
