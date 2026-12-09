@@ -29,7 +29,7 @@ type State struct {
 	InvalidUntil time.Time
 }
 
-// State returns a snapshot for frontend rendering.
+// NewState returns a snapshot for frontend rendering.
 func NewState(c *Controller) State {
 	now := time.Now()
 	invalid := c.invalid && now.Before(c.invalidUntil)

@@ -1,3 +1,4 @@
+// Package application provides the core gameplay logic for the puzzle game.
 package application
 
 import (

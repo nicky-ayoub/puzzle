@@ -4,7 +4,10 @@ package fyne
 import (
 	"fmt"
 	"image/color"
+
+	// Register JPEG image format for decoding.
 	_ "image/jpeg"
+	// Register PNG image format for decoding.
 	_ "image/png"
 	"log"
 	"math"
@@ -26,6 +29,7 @@ import (
 	"github.com/fstanis/screenresolution"
 )
 
+// UI represents the Fyne-based user interface for the puzzle game.
 type UI struct {
 	app        fyne.App
 	window     fyne.Window
