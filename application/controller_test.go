@@ -242,6 +242,36 @@ func TestControllerClassicSameTileSelectionCancels(t *testing.T) {
 	}
 }
 
+func TestControllerClassicSelectionPromptAndReset(t *testing.T) {
+	controller := NewController(controllerTestSession(t))
+
+	if err := controller.SelectClassicTile(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if got := controller.State().SelectionPrompt; got != "Select another tile to swap" {
+		t.Fatalf("selection prompt = %q", got)
+	}
+
+	controller.Pause()
+	if got := controller.State().SelectionPrompt; got != "" {
+		t.Fatalf("paused selection prompt = %q, want empty", got)
+	}
+	controller.Resume()
+	if _, _, selected := controller.Selection(); selected {
+		t.Fatal("Pause left classic tile selected")
+	}
+
+	if err := controller.SelectClassicTile(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.Next(); err != nil {
+		t.Fatal(err)
+	}
+	if got := controller.State().SelectionPrompt; got != "" {
+		t.Fatalf("Next image selection prompt = %q, want empty", got)
+	}
+}
+
 func TestControllerStateCopiesBoard(t *testing.T) {
 	controller := NewController(controllerTestSession(t))
 	state := controller.State()

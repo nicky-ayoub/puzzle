@@ -28,6 +28,7 @@ type State struct {
 	HasInvalid           bool
 	InvalidUntil         time.Time
 	ShowReferencePreview bool
+	SelectionPrompt      string
 }
 
 // NewState returns a snapshot for frontend rendering.
@@ -62,5 +63,13 @@ func NewState(c *Controller) State {
 		HasInvalid:           invalid,
 		InvalidUntil:         invalidUntil,
 		ShowReferencePreview: c.ShowReferencePreview(),
+		SelectionPrompt:      c.selectionPrompt(),
 	}
+}
+
+func (c *Controller) selectionPrompt() string {
+	if c.phase == PhasePlaying && c.play.Mode == core.ClassicMode && c.selected {
+		return "Select another tile to swap"
+	}
+	return ""
 }

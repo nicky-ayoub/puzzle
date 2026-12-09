@@ -1,6 +1,12 @@
 package fyne
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"puzzle/application"
+)
 
 func TestTileAtDestination(t *testing.T) {
 	tests := []struct {
@@ -36,5 +42,20 @@ func TestReferencePreviewButtonLabel(t *testing.T) {
 	}
 	if got := referencePreviewButtonLabel(true); got != "Hide preview" {
 		t.Fatalf("visible preview label = %q, want Hide preview", got)
+	}
+}
+
+func TestStatsTextIncludesClassicSelectionPrompt(t *testing.T) {
+	state := application.State{
+		MoveCount:       3,
+		Elapsed:         65 * time.Second,
+		SelectionPrompt: "Select another tile to swap",
+	}
+
+	got := statsText(state)
+	if !strings.Contains(got, "Moves: 3") ||
+		!strings.Contains(got, "Time: 01:05") ||
+		!strings.Contains(got, "Select another tile to swap") {
+		t.Fatalf("statsText() = %q, want moves, time, and selection prompt", got)
 	}
 }

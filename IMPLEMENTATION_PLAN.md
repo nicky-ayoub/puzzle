@@ -77,6 +77,8 @@ short-lived indication that the input was received.
 
 ## 4. Classic selection guidance
 
+Status: Implemented prompt guidance; swap animation deferred to future polish.
+
 Improve the feedback shown after a player selects the first classic-mode tile.
 
 - Add a clear prompt or status text explaining that another tile is required.

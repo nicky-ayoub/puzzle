@@ -147,6 +147,7 @@ func (c *Controller) Pause() {
 	if c.phase == PhasePlaying {
 		c.phase = PhasePaused
 	}
+	c.selected = false
 	c.stopTimer()
 }
 
@@ -353,5 +354,6 @@ func (c *Controller) updateWinState() {
 	if c.play.IsWin() {
 		c.stopTimer()
 		c.phase = PhaseWon
+		c.selected = false
 	}
 }

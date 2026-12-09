@@ -113,7 +113,7 @@ selected tile cancels the selection and is not reported as invalid.
 ### 10. Stronger selection and focus feedback
 
 - [x] Keep the selected classic tile clearly outlined.
-- [ ] Show a prompt after the first selection.
+- [x] Show a prompt after the first selection.
 - [ ] Add a brief swap animation or transition.
 - [x] Ensure the highlight remains correct when the board is scaled.
 

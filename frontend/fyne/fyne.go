@@ -417,7 +417,11 @@ func (u *UI) imagePicker(initial bool) fyne.CanvasObject {
 
 func statsText(state application.State) string {
 	totalSeconds := int(state.Elapsed / time.Second)
-	return fmt.Sprintf("Moves: %d\nTime: %02d:%02d", state.MoveCount, totalSeconds/60, totalSeconds%60)
+	text := fmt.Sprintf("Moves: %d\nTime: %02d:%02d", state.MoveCount, totalSeconds/60, totalSeconds%60)
+	if state.SelectionPrompt != "" {
+		text += "\n" + state.SelectionPrompt
+	}
+	return text
 }
 
 func (u *UI) statusText(state application.State) string {
