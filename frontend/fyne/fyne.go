@@ -421,6 +421,14 @@ func statsText(state application.State) string {
 	if state.SelectionPrompt != "" {
 		text += "\n" + state.SelectionPrompt
 	}
+	if state.BestMoveCount > 0 {
+		bestSeconds := int(state.BestElapsed / time.Second)
+		text += fmt.Sprintf("\nBest: %d moves / %02d:%02d",
+			state.BestMoveCount, bestSeconds/60, bestSeconds%60)
+	}
+	if state.Phase == application.PhaseWon && state.IsPersonalBest {
+		text += "\nNew personal best"
+	}
 	return text
 }
 

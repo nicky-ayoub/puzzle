@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"puzzle/core"
+	"puzzle/scores"
 	"puzzle/session"
 )
 
@@ -269,6 +270,35 @@ func TestControllerClassicSelectionPromptAndReset(t *testing.T) {
 	}
 	if got := controller.State().SelectionPrompt; got != "" {
 		t.Fatalf("Next image selection prompt = %q, want empty", got)
+	}
+}
+
+func TestControllerRecordsPersonalBestOnWin(t *testing.T) {
+	puzzleSession := controllerTestSession(t)
+	puzzleSession.Play().Table = core.DefaultClassicTable(3, 3)
+	store := scores.New(filepath.Join(t.TempDir(), "scores.json"))
+	controller := NewControllerWithStore(puzzleSession, store)
+
+	if err := controller.SwapClassicTiles(0, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	state := controller.State()
+	if state.Phase != PhaseWon {
+		t.Fatalf("Phase() = %v, want won", state.Phase)
+	}
+	if !state.IsPersonalBest {
+		t.Fatal("first win was not marked as a personal best")
+	}
+	if state.BestMoveCount != 0 {
+		t.Fatalf("BestMoveCount = %d, want 0", state.BestMoveCount)
+	}
+
+	result, ok := store.Get(puzzleSession.ImagePath(), string(core.ClassicMode), 3, 3)
+	if !ok {
+		t.Fatal("win was not persisted")
+	}
+	if result.Moves != 0 {
+		t.Fatalf("persisted Moves = %d, want 0", result.Moves)
 	}
 }
 

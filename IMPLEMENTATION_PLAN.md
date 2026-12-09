@@ -99,6 +99,8 @@ action is expected next.
 
 ## 5. Local best-score tracking
 
+Status: Implemented.
+
 Persist and display personal best results after the core UX work is complete.
 
 - Store best move count and elapsed time per image, game mode, and board size.

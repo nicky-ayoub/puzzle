@@ -140,10 +140,10 @@ selected tile cancels the selection and is not reported as invalid.
 
 ### 12. Best-score tracking
 
-- [ ] Store best time and move count per image, mode, and board size.
-- [ ] Display personal bests on the result screen.
-- [ ] Keep storage local to the player.
-- [ ] Handle missing or corrupt score data gracefully.
+- [x] Store best time and move count per image, mode, and board size.
+- [x] Display personal bests on the result screen.
+- [x] Keep storage local to the player.
+- [x] Handle missing or corrupt score data gracefully.
 
 **Done when:** Players have a reason to replay completed images and improve their performance.
 

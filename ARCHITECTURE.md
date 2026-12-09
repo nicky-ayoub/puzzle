@@ -25,6 +25,7 @@ mutation methods directly.
   the board size changes.
 - `application` owns the controller, game phase, timer, selection and invalid
   move state. It exposes a rendering snapshot through `State()`.
+- `scores` stores and compares versioned local personal-best records.
 - `frontend/fyne` owns the Fyne window, keyboard and pointer input, layout,
   rendering, menus, and fullscreen behavior.
 

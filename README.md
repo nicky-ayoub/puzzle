@@ -59,6 +59,10 @@ After a win, use the header actions to replay, move to the next image, or quit.
 When no `--image` is specified, the application first shows the catalog image
 picker. Select an image and choose `Start puzzle` to begin.
 
+Completed puzzles record local personal bests by image, game mode, and board
+size. Records are stored in the operating system's user configuration directory
+under `puzzle/best_scores.json`; missing or corrupt records are ignored safely.
+
 ## Image scaling
 
 The board preserves the source image's aspect ratio and is never enlarged

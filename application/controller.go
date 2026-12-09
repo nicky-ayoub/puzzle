@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"puzzle/core"
+	"puzzle/scores"
 	"puzzle/session"
 )
 
@@ -58,15 +59,31 @@ type Controller struct {
 	timerStarted         bool
 	timerRunning         bool
 	showReferencePreview bool
+	scoreStore           *scores.Store
+	bestMoveCount        int
+	bestElapsed          time.Duration
+	isPersonalBest       bool
 }
 
 // NewController creates a controller for an existing puzzle session.
 func NewController(puzzleSession *session.Session) *Controller {
-	return &Controller{
-		session: puzzleSession,
-		play:    puzzleSession.Play(),
-		phase:   PhasePlaying,
+	store, err := scores.Default()
+	if err != nil {
+		store = nil
 	}
+	return NewControllerWithStore(puzzleSession, store)
+}
+
+// NewControllerWithStore creates a controller with an explicit local score store.
+func NewControllerWithStore(puzzleSession *session.Session, scoreStore *scores.Store) *Controller {
+	controller := &Controller{
+		session:    puzzleSession,
+		play:       puzzleSession.Play(),
+		phase:      PhasePlaying,
+		scoreStore: scoreStore,
+	}
+	controller.loadBestResult()
+	return controller
 }
 
 // State returns a snapshot for frontend rendering.
@@ -344,10 +361,12 @@ func (c *Controller) resetAfterSessionAction() {
 	c.invalid = false
 	c.invalidUntil = time.Time{}
 	c.showReferencePreview = false
+	c.isPersonalBest = false
 	c.startedAt = time.Time{}
 	c.elapsed = 0
 	c.timerStarted = false
 	c.timerRunning = false
+	c.loadBestResult()
 }
 
 func (c *Controller) updateWinState() {
@@ -355,5 +374,41 @@ func (c *Controller) updateWinState() {
 		c.stopTimer()
 		c.phase = PhaseWon
 		c.selected = false
+		c.recordResult()
 	}
+}
+
+func (c *Controller) loadBestResult() {
+	c.bestMoveCount = 0
+	c.bestElapsed = 0
+	if c.scoreStore == nil {
+		return
+	}
+	result, ok := c.scoreStore.Get(c.session.ImagePath(), string(c.play.Mode), c.play.Rows, c.play.Cols)
+	if !ok {
+		return
+	}
+	c.bestMoveCount = result.Moves
+	c.bestElapsed = result.Elapsed
+}
+
+func (c *Controller) recordResult() {
+	c.isPersonalBest = false
+	if c.scoreStore == nil {
+		return
+	}
+	result, personalBest, err := c.scoreStore.Update(
+		c.session.ImagePath(),
+		string(c.play.Mode),
+		c.play.Rows,
+		c.play.Cols,
+		c.play.MoveCount,
+		c.Elapsed(),
+	)
+	if err != nil {
+		return
+	}
+	c.bestMoveCount = result.Moves
+	c.bestElapsed = result.Elapsed
+	c.isPersonalBest = personalBest
 }

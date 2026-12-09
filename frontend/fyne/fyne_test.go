@@ -59,3 +59,20 @@ func TestStatsTextIncludesClassicSelectionPrompt(t *testing.T) {
 		t.Fatalf("statsText() = %q, want moves, time, and selection prompt", got)
 	}
 }
+
+func TestStatsTextIncludesPersonalBest(t *testing.T) {
+	state := application.State{
+		Phase:          application.PhaseWon,
+		MoveCount:      12,
+		Elapsed:        80 * time.Second,
+		BestMoveCount:  12,
+		BestElapsed:    75 * time.Second,
+		IsPersonalBest: true,
+	}
+
+	got := statsText(state)
+	if !strings.Contains(got, "Best: 12 moves / 01:15") ||
+		!strings.Contains(got, "New personal best") {
+		t.Fatalf("statsText() = %q, want personal-best details", got)
+	}
+}

@@ -29,6 +29,9 @@ type State struct {
 	InvalidUntil         time.Time
 	ShowReferencePreview bool
 	SelectionPrompt      string
+	BestMoveCount        int
+	BestElapsed          time.Duration
+	IsPersonalBest       bool
 }
 
 // NewState returns a snapshot for frontend rendering.
@@ -64,6 +67,9 @@ func NewState(c *Controller) State {
 		InvalidUntil:         invalidUntil,
 		ShowReferencePreview: c.ShowReferencePreview(),
 		SelectionPrompt:      c.selectionPrompt(),
+		BestMoveCount:        c.bestMoveCount,
+		BestElapsed:          c.bestElapsed,
+		IsPersonalBest:       c.isPersonalBest,
 	}
 }
 
