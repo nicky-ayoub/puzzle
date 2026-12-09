@@ -8,6 +8,7 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 - [x] Configurable board size through `--rows`, `--cols`, and `--size`
 - [x] Slider and classic game modes
 - [x] Classic-mode tile selection and visual highlight
+- [x] Rounded outline highlights classic tiles outside their solved positions
 - [x] Aspect-ratio-preserving image scaling
 - [x] Automatic viewport-based downscaling for windowed and fullscreen modes
 - [x] Initial window uses the available display size for fit scaling

@@ -683,12 +683,34 @@ func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
 				float32(float64(state.TSize.Y)*scale),
 			)
 			position := fyne.NewPos(float32(x), float32(y))
+			misplacedClassicTile := state.Mode == core.ClassicMode &&
+				!tileAtDestination(value, row, col, state.Cols)
+			cornerRadius := float32(math.Min(
+				12*scale,
+				math.Min(float64(tileSize.Width/4), float64(tileSize.Height/4)),
+			))
 
 			tile := canvas.NewImageFromImage(state.Tiles[value-1])
 			tile.FillMode = canvas.ImageFillStretch
+			if misplacedClassicTile {
+				tile.CornerRadius = cornerRadius
+			}
 			tile.Move(position)
 			tile.Resize(tileSize)
 			objects = append(objects, tile)
+
+			if misplacedClassicTile {
+				boundary := canvas.NewRectangle(color.NRGBA{})
+				boundary.CornerRadius = cornerRadius
+				boundary.StrokeColor = color.NRGBA{R: 255, G: 255, B: 255, A: 190}
+				boundary.StrokeWidth = float32(math.Min(
+					2*scale,
+					math.Min(float64(tileSize.Width/8), float64(tileSize.Height/8)),
+				))
+				boundary.Move(position)
+				boundary.Resize(tileSize)
+				objects = append(objects, boundary)
+			}
 
 			if state.HasInvalid && row == state.InvalidRow && col == state.InvalidCol {
 				objects = append(objects, boardRect(position, tileSize, color.NRGBA{R: 255, G: 70, B: 70, A: 110}))
@@ -708,6 +730,14 @@ func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
 		}
 	}
 	r.objects = objects
+}
+
+func tileAtDestination(value, row, col, cols int) bool {
+	if value <= 0 || cols <= 0 {
+		return false
+	}
+	destination := value - 1
+	return destination/cols == row && destination%cols == col
 }
 
 func boardRect(position fyne.Position, size fyne.Size, fill color.Color) *canvas.Rectangle {
