@@ -33,6 +33,8 @@ const (
 	PhasePaused
 	// PhaseChoosingImage indicates the player is selecting a new image.
 	PhaseChoosingImage
+	// PhaseChoosingInitialImage indicates the player is selecting the first puzzle image.
+	PhaseChoosingInitialImage
 	// PhaseWon indicates the player has completed the puzzle.
 	PhaseWon
 )
@@ -51,10 +53,11 @@ type Controller struct {
 	invalid      bool
 	invalidUntil time.Time
 
-	startedAt    time.Time
-	elapsed      time.Duration
-	timerStarted bool
-	timerRunning bool
+	startedAt            time.Time
+	elapsed              time.Duration
+	timerStarted         bool
+	timerRunning         bool
+	showReferencePreview bool
 }
 
 // NewController creates a controller for an existing puzzle session.
@@ -181,6 +184,9 @@ func (c *Controller) Move(direction Direction) error {
 	}
 	c.RecordMove(previousCount, err)
 	c.updateWinState()
+	if err != nil {
+		c.markInvalid(c.play.EmptyRow, c.play.EmptyCol)
+	}
 	return err
 }
 
@@ -194,10 +200,7 @@ func (c *Controller) SelectSliderTile(row, col int) error {
 	c.RecordMove(previousCount, err)
 	c.updateWinState()
 	if err != nil {
-		c.invalidRow = row
-		c.invalidCol = col
-		c.invalid = true
-		c.invalidUntil = time.Now().Add(250 * time.Millisecond)
+		c.markInvalid(row, col)
 	}
 	return err
 }
@@ -249,6 +252,13 @@ func (c *Controller) InvalidSelection() (row, col int, ok bool) {
 	return c.invalidRow, c.invalidCol, c.invalid
 }
 
+func (c *Controller) markInvalid(row, col int) {
+	c.invalidRow = row
+	c.invalidCol = col
+	c.invalid = true
+	c.invalidUntil = time.Now().Add(250 * time.Millisecond)
+}
+
 func cloneTable(table [][]int) [][]int {
 	clone := make([][]int, len(table))
 	for row, values := range table {
@@ -264,10 +274,19 @@ func (c *Controller) OpenImagePicker() {
 	}
 }
 
+// OpenInitialImagePicker enters image selection before the first puzzle starts.
+func (c *Controller) OpenInitialImagePicker() {
+	c.phase = PhaseChoosingInitialImage
+	c.stopTimer()
+}
+
 // CloseImagePicker returns from image selection to the pause phase.
 func (c *Controller) CloseImagePicker() {
-	if c.phase == PhaseChoosingImage {
+	switch c.phase {
+	case PhaseChoosingImage:
 		c.phase = PhasePaused
+	case PhaseChoosingInitialImage:
+		return
 	}
 }
 
@@ -283,6 +302,18 @@ func (c *Controller) RecordMove(previousCount int, err error) {
 // TimerStarted reports whether gameplay has begun.
 func (c *Controller) TimerStarted() bool {
 	return c.timerStarted
+}
+
+// ToggleReferencePreview toggles the completed-image reference while playing.
+func (c *Controller) ToggleReferencePreview() {
+	if c.phase == PhasePlaying {
+		c.showReferencePreview = !c.showReferencePreview
+	}
+}
+
+// ShowReferencePreview reports whether the reference image should be visible.
+func (c *Controller) ShowReferencePreview() bool {
+	return c.phase == PhasePlaying && c.showReferencePreview
 }
 
 // Elapsed returns the current gameplay duration.
@@ -311,6 +342,7 @@ func (c *Controller) resetAfterSessionAction() {
 	c.selected = false
 	c.invalid = false
 	c.invalidUntil = time.Time{}
+	c.showReferencePreview = false
 	c.startedAt = time.Time{}
 	c.elapsed = 0
 	c.timerStarted = false

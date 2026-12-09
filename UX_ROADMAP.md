@@ -33,7 +33,7 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 - [x] Discover available images from a configurable top-level folder.
 - [x] Display a simple image list.
-- [ ] Allow selecting an image before starting a puzzle.
+- [x] Allow selecting an image before starting a puzzle.
 - [x] Allow changing images from the post-win and pause menus.
 - [x] Keep `--image` as a useful default/automation option.
 
@@ -89,24 +89,24 @@ This roadmap tracks gameplay and usability improvements. Work from the top down 
 
 ### 8. Reference-image toggle
 
-- [ ] Add a small completed-image preview.
-- [ ] Allow holding `Space` or toggling the preview from the menu.
-- [ ] Keep the preview from obscuring the board.
-- [ ] Scale the preview without distorting the image.
+- [x] Add a small completed-image preview.
+- [x] Allow holding `Space` or toggling the preview from the menu.
+- [x] Keep the preview from obscuring the board.
+- [x] Scale the preview without distorting the image.
 
 **Done when:** Players can reference the original image while solving.
 
 ### 9. Invalid-move feedback
 
-- [ ] Give feedback when a slider move is impossible.
-- [ ] Give feedback when a classic selection is invalid.
+- [x] Give feedback when a slider move is impossible.
+- [x] Give feedback when a classic selection is invalid.
 - [x] Use a short visual response first; make sound optional.
 - [x] Avoid blocking input or changing the board on invalid actions.
 
 Slider clicks on non-adjacent tiles currently show a brief visual highlight.
-Keyboard attempts to move beyond the board still need clear feedback. Classic
-mode permits swapping any two distinct tiles, so define what constitutes an
-invalid classic selection before implementing feedback for it.
+Keyboard attempts to move beyond the board show the same brief red highlight.
+Classic mode permits swapping any two distinct tiles; selecting the already-
+selected tile cancels the selection and is not reported as invalid.
 
 **Done when:** Every rejected action gives a clear indication that the input was received.
 
@@ -154,5 +154,9 @@ invalid classic selection before implementing feedback for it.
 3. Give consistent feedback for invalid keyboard moves; define invalid classic
    selections if the rules need them.
 4. Add a classic-selection prompt and brief tile-swap animations.
-5. Add optional, configurable game sounds.
-6. Track and display local best scores.
+5. Track and display local best scores.
+
+## Future Potential Work
+
+6. Add optional, configurable game sounds and animations after the active UX
+   and replayability work is complete.

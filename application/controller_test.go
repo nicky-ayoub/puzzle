@@ -11,7 +11,7 @@ import (
 	"puzzle/session"
 )
 
-func controllerTestSession(t *testing.T) *session.Session {
+func controllerTestSessionWithMode(t *testing.T, mode core.GameType) *session.Session {
 	t.Helper()
 	directory := t.TempDir()
 	for _, name := range []string{"one.png", "two.png"} {
@@ -28,11 +28,15 @@ func controllerTestSession(t *testing.T) *session.Session {
 		}
 	}
 
-	puzzleSession, err := session.New(filepath.Join(directory, "one.png"), directory, 3, 3, core.ClassicMode)
+	puzzleSession, err := session.New(filepath.Join(directory, "one.png"), directory, 3, 3, mode)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return puzzleSession
+}
+
+func controllerTestSession(t *testing.T) *session.Session {
+	return controllerTestSessionWithMode(t, core.ClassicMode)
 }
 
 func TestControllerMoveStartsAndPausesTimer(t *testing.T) {
@@ -143,6 +147,98 @@ func TestControllerOwnsClassicSelectionAndPausePhase(t *testing.T) {
 	controller.Resume()
 	if controller.Phase() != PhasePlaying {
 		t.Fatalf("Phase() = %v, want playing", controller.Phase())
+	}
+}
+
+func TestControllerInitialImagePickerStartsFreshPuzzle(t *testing.T) {
+	controller := NewController(controllerTestSession(t))
+
+	controller.OpenInitialImagePicker()
+	if controller.Phase() != PhaseChoosingInitialImage {
+		t.Fatalf("Phase() = %v, want choosing initial image", controller.Phase())
+	}
+	controller.CloseImagePicker()
+	if controller.Phase() != PhaseChoosingInitialImage {
+		t.Fatalf("CloseImagePicker changed initial phase to %v", controller.Phase())
+	}
+	if err := controller.SelectImage(1); err != nil {
+		t.Fatal(err)
+	}
+	if controller.Phase() != PhasePlaying {
+		t.Fatalf("Phase() = %v, want playing", controller.Phase())
+	}
+	if filepath.Base(controller.ImagePath()) != "two.png" {
+		t.Fatalf("SelectImage during initial picker = %q, want two.png", controller.ImagePath())
+	}
+	if controller.TimerStarted() {
+		t.Fatal("starting a puzzle left timer started")
+	}
+}
+
+func TestControllerReferencePreviewToggle(t *testing.T) {
+	controller := NewController(controllerTestSession(t))
+
+	if controller.ShowReferencePreview() {
+		t.Fatal("reference preview started visible")
+	}
+	controller.ToggleReferencePreview()
+	if !controller.State().ShowReferencePreview {
+		t.Fatal("ToggleReferencePreview did not show the preview")
+	}
+	controller.Pause()
+	if controller.ShowReferencePreview() {
+		t.Fatal("reference preview remained visible while paused")
+	}
+	controller.ToggleReferencePreview()
+	controller.Resume()
+	if !controller.ShowReferencePreview() {
+		t.Fatal("Resume did not restore the active reference preview")
+	}
+	controller.ToggleReferencePreview()
+	if err := controller.Next(); err != nil {
+		t.Fatal(err)
+	}
+	if controller.ShowReferencePreview() {
+		t.Fatal("Next left reference preview visible")
+	}
+}
+
+func TestControllerKeyboardMoveOutOfBoundsShowsInvalidFeedback(t *testing.T) {
+	controller := NewController(controllerTestSessionWithMode(t, core.SliderMode))
+	var invalidRow, invalidCol int
+	var invalid bool
+	for attempts := 0; attempts < 3; attempts++ {
+		err := controller.Move(DirectionUp)
+		if err != nil {
+			invalidRow, invalidCol, invalid = controller.InvalidSelection()
+			break
+		}
+	}
+	if !invalid {
+		t.Fatal("out-of-bounds move did not set invalid feedback")
+	}
+
+	state := controller.State()
+	if state.Table[invalidRow][invalidCol] != 0 {
+		t.Fatalf("invalid feedback = (%d,%d), want empty slot",
+			invalidRow, invalidCol)
+	}
+}
+
+func TestControllerClassicSameTileSelectionCancels(t *testing.T) {
+	controller := NewController(controllerTestSession(t))
+
+	if err := controller.SelectClassicTile(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := controller.SelectClassicTile(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, selected := controller.Selection(); selected {
+		t.Fatal("selecting the same classic tile did not cancel selection")
+	}
+	if _, _, invalid := controller.InvalidSelection(); invalid {
+		t.Fatal("cancelling a classic selection was reported as invalid")
 	}
 }
 

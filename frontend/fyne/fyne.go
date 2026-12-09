@@ -46,6 +46,7 @@ type UI struct {
 	winBannerUntil         time.Time
 	renderedPhase          application.Phase
 	renderedBanner         bool
+	renderedPreview        bool
 	contentBuilt           bool
 	refreshStop            chan struct{}
 	transientTimer         *time.Timer
@@ -70,11 +71,16 @@ func NewFyneUIWithGameAndImageDir(imagePath string, rows, cols int, mode core.Ga
 		return nil, err
 	}
 
-	return &UI{
+	ui := &UI{
 		app:         app.New(),
 		Controller:  application.NewController(puzzleSession),
 		imageChoice: -1,
-	}, nil
+	}
+	if imagePath == "" {
+		ui.Controller.OpenInitialImagePicker()
+		ui.imageChoice = ui.Controller.ImageIndex()
+	}
+	return ui, nil
 }
 
 func (u *UI) currentState() application.State {
@@ -264,6 +270,7 @@ func (u *UI) gameContent(state application.State) fyne.CanvasObject {
 	switch state.Phase {
 	case application.PhasePlaying:
 		headerObjects = append(headerObjects,
+			widget.NewButton(referencePreviewButtonLabel(state.ShowReferencePreview), u.toggleReferencePreview),
 			widget.NewButton("Pause", u.pauseGame),
 			widget.NewButton("Restart", func() { u.runAction(u.replayImage) }),
 			widget.NewButton("Next image", func() { u.runAction(u.nextImage) }),
@@ -275,7 +282,35 @@ func (u *UI) gameContent(state application.State) fyne.CanvasObject {
 			widget.NewButton("Quit", u.app.Quit),
 		)
 	}
-	return container.NewBorder(container.NewHBox(headerObjects...), nil, nil, nil, u.board)
+	boardContent := fyne.CanvasObject(u.board)
+	if state.ShowReferencePreview {
+		referenceImage := canvas.NewImageFromImage(state.Image)
+		referenceImage.FillMode = canvas.ImageFillContain
+		referencePanel := container.NewVBox(
+			widget.NewLabelWithStyle("Solved image", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+			container.NewGridWrap(fyne.NewSize(220, 220), referenceImage),
+		)
+		boardContent = container.NewBorder(
+			nil,
+			nil,
+			nil,
+			container.NewPadded(referencePanel),
+			u.board,
+		)
+	}
+	return container.NewBorder(container.NewHBox(headerObjects...), nil, nil, nil, boardContent)
+}
+
+func referencePreviewButtonLabel(showing bool) string {
+	if showing {
+		return "Hide preview"
+	}
+	return "Reference preview"
+}
+
+func (u *UI) toggleReferencePreview() {
+	u.Controller.ToggleReferencePreview()
+	u.refreshContent()
 }
 
 func (u *UI) buildContent(state application.State, showBanner bool) fyne.CanvasObject {
@@ -295,7 +330,9 @@ func (u *UI) buildContent(state application.State, showBanner bool) fyne.CanvasO
 	case application.PhasePaused:
 		return u.withOverlay(game, u.pauseMenu())
 	case application.PhaseChoosingImage:
-		return u.withOverlay(game, u.imagePicker())
+		return u.withOverlay(game, u.imagePicker(false))
+	case application.PhaseChoosingInitialImage:
+		return u.withOverlay(game, u.imagePicker(true))
 	case application.PhaseWon:
 		return game
 	default:
@@ -332,7 +369,7 @@ func (u *UI) pauseMenu() fyne.CanvasObject {
 	)
 }
 
-func (u *UI) imagePicker() fyne.CanvasObject {
+func (u *UI) imagePicker(initial bool) fyne.CanvasObject {
 	images := u.Controller.Images()
 	list := widget.NewList(
 		func() int { return len(images) },
@@ -346,6 +383,10 @@ func (u *UI) imagePicker() fyne.CanvasObject {
 		if u.suppressImageSelection {
 			return
 		}
+		if initial {
+			u.imageChoice = int(id)
+			return
+		}
 		u.runAction(func() error { return u.selectImage(int(id)) })
 	}
 	if u.imageChoice >= 0 && u.imageChoice < len(images) {
@@ -354,10 +395,23 @@ func (u *UI) imagePicker() fyne.CanvasObject {
 		u.suppressImageSelection = false
 	}
 
+	title := "Choose an image"
+	actionLabel := "Back"
+	action := u.closeImagePicker
+	if initial {
+		title = "Choose your first puzzle"
+		actionLabel = "Start puzzle"
+		action = func() {
+			if u.imageChoice >= 0 {
+				u.runAction(func() error { return u.selectImage(u.imageChoice) })
+			}
+		}
+	}
+
 	return container.NewVBox(
-		widget.NewLabelWithStyle("Choose an image", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+		widget.NewLabelWithStyle(title, fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
 		container.NewGridWrap(fyne.NewSize(520, 360), list),
-		widget.NewButton("Back", u.closeImagePicker),
+		widget.NewButton(actionLabel, action),
 	)
 }
 
@@ -430,9 +484,11 @@ func (u *UI) refreshContent() {
 	}
 	state := u.currentState()
 	showBanner := state.Phase == application.PhaseWon && time.Now().Before(u.winBannerUntil)
-	if !u.contentBuilt || state.Phase != u.renderedPhase || showBanner != u.renderedBanner {
+	if !u.contentBuilt || state.Phase != u.renderedPhase ||
+		showBanner != u.renderedBanner || state.ShowReferencePreview != u.renderedPreview {
 		u.renderedPhase = state.Phase
 		u.renderedBanner = showBanner
+		u.renderedPreview = state.ShowReferencePreview
 		u.contentBuilt = true
 		u.window.SetContent(u.buildContent(state, showBanner))
 		u.scheduleTransientRefresh(state, showBanner)
@@ -462,6 +518,8 @@ func (u *UI) handleKey(event *fyne.KeyEvent) {
 		switch phase {
 		case application.PhaseChoosingImage:
 			u.closeImagePicker()
+		case application.PhaseChoosingInitialImage:
+			return
 		case application.PhasePaused:
 			u.resumeGame()
 		case application.PhasePlaying:
@@ -470,7 +528,7 @@ func (u *UI) handleKey(event *fyne.KeyEvent) {
 		return
 	}
 
-	if phase == application.PhaseChoosingImage {
+	if phase == application.PhaseChoosingImage || phase == application.PhaseChoosingInitialImage {
 		images := u.Controller.Images()
 		switch event.Name {
 		case fyne.KeyDown:
@@ -504,6 +562,8 @@ func (u *UI) handleKey(event *fyne.KeyEvent) {
 	switch event.Name {
 	case fyne.KeyQ:
 		u.app.Quit()
+	case fyne.KeySpace:
+		u.toggleReferencePreview()
 	case fyne.KeyN:
 		u.runAction(u.nextImage)
 	case fyne.KeyR:
@@ -675,6 +735,21 @@ func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
 		return
 	}
 
+	if state.HasInvalid &&
+		state.InvalidRow >= 0 && state.InvalidRow < state.Rows &&
+		state.InvalidCol >= 0 && state.InvalidCol < state.Cols {
+		x := boardX + float64(state.InvalidCol)*float64(state.TSize.X)*scale
+		y := boardY + float64(state.InvalidRow)*float64(state.TSize.Y)*scale
+		objects = append(objects, boardRect(
+			fyne.NewPos(float32(x), float32(y)),
+			fyne.NewSize(
+				float32(float64(state.TSize.X)*scale),
+				float32(float64(state.TSize.Y)*scale),
+			),
+			color.NRGBA{R: 255, G: 70, B: 70, A: 110},
+		))
+	}
+
 	for row, values := range state.Table {
 		for col, value := range values {
 			if value == 0 || value-1 < 0 || value-1 >= len(state.Tiles) {
@@ -714,10 +789,6 @@ func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
 				boundary.Move(position)
 				boundary.Resize(tileSize)
 				objects = append(objects, boundary)
-			}
-
-			if state.HasInvalid && row == state.InvalidRow && col == state.InvalidCol {
-				objects = append(objects, boardRect(position, tileSize, color.NRGBA{R: 255, G: 70, B: 70, A: 110}))
 			}
 
 			if state.Mode == core.ClassicMode && state.HasSelection &&

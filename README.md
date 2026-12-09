@@ -47,6 +47,7 @@ discovered in sorted order.
 - **R:** Restart the current image.
 - **N:** Start a puzzle with the next catalog image.
 - **Escape:** Pause, resume, or return from the image picker.
+- **Space:** Toggle the completed-image reference preview.
 - **F11:** Toggle fullscreen.
 - **Q:** Quit during play or from the pause menu.
 
@@ -54,6 +55,9 @@ The pause menu also provides image selection and four difficulty presets:
 Easy (3x3), Normal (4x4), Hard (5x5), and Expert (6x6). Choosing a preset
 immediately starts a fresh puzzle with the current image and game mode.
 After a win, use the header actions to replay, move to the next image, or quit.
+
+When no `--image` is specified, the application first shows the catalog image
+picker. Select an image and choose `Start puzzle` to begin.
 
 ## Image scaling
 

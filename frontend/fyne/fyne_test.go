@@ -29,3 +29,12 @@ func TestTileAtDestination(t *testing.T) {
 		})
 	}
 }
+
+func TestReferencePreviewButtonLabel(t *testing.T) {
+	if got := referencePreviewButtonLabel(false); got != "Reference preview" {
+		t.Fatalf("hidden preview label = %q, want Reference preview", got)
+	}
+	if got := referencePreviewButtonLabel(true); got != "Hide preview" {
+		t.Fatalf("visible preview label = %q, want Hide preview", got)
+	}
+}
