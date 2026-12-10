@@ -54,15 +54,13 @@ type Controller struct {
 	invalid      bool
 	invalidUntil time.Time
 
-	startedAt            time.Time
-	elapsed              time.Duration
-	timerStarted         bool
-	timerRunning         bool
+	timer                playTimer
 	showReferencePreview bool
-	scoreStore           *scores.Store
+	scoreStore           ScoreStore
 	bestMoveCount        int
 	bestElapsed          time.Duration
 	isPersonalBest       bool
+	persistenceError     string
 }
 
 // NewController creates a controller for an existing puzzle session.
@@ -70,12 +68,16 @@ func NewController(puzzleSession *session.Session) *Controller {
 	store, err := scores.Default()
 	if err != nil {
 		store = nil
+		storeError := fmt.Sprintf("personal best storage unavailable: %v", err)
+		controller := NewControllerWithStore(puzzleSession, store)
+		controller.persistenceError = storeError
+		return controller
 	}
 	return NewControllerWithStore(puzzleSession, store)
 }
 
 // NewControllerWithStore creates a controller with an explicit local score store.
-func NewControllerWithStore(puzzleSession *session.Session, scoreStore *scores.Store) *Controller {
+func NewControllerWithStore(puzzleSession *session.Session, scoreStore ScoreStore) *Controller {
 	controller := &Controller{
 		session:    puzzleSession,
 		play:       puzzleSession.Play(),
@@ -174,10 +176,7 @@ func (c *Controller) Resume() {
 		return
 	}
 	c.phase = PhasePlaying
-	if c.timerStarted && !c.timerRunning {
-		c.startedAt = time.Now()
-		c.timerRunning = true
-	}
+	c.timer.Resume(time.Now())
 }
 
 // Move applies a keyboard or swipe move in slider mode.
@@ -264,10 +263,20 @@ func (c *Controller) Selection() (row, col int, ok bool) {
 
 // InvalidSelection returns the last invalid slider tile, if feedback is active.
 func (c *Controller) InvalidSelection() (row, col int, ok bool) {
-	if c.invalid && !time.Now().Before(c.invalidUntil) {
-		c.invalid = false
-	}
 	return c.invalidRow, c.invalidCol, c.invalid
+}
+
+// RefreshTransientState expires transient feedback at or before now.
+// It returns true when controller state changed.
+func (c *Controller) RefreshTransientState(now time.Time) bool {
+	if c.invalid && !now.Before(c.invalidUntil) {
+		c.invalid = false
+		c.invalidRow = 0
+		c.invalidCol = 0
+		c.invalidUntil = time.Time{}
+		return true
+	}
+	return false
 }
 
 func (c *Controller) markInvalid(row, col int) {
@@ -310,16 +319,14 @@ func (c *Controller) CloseImagePicker() {
 
 // RecordMove starts the timer after a successful move.
 func (c *Controller) RecordMove(previousCount int, err error) {
-	if err == nil && c.play.MoveCount > previousCount && !c.timerStarted {
-		c.startedAt = time.Now()
-		c.timerStarted = true
-		c.timerRunning = true
+	if err == nil && c.play.MoveCount > previousCount {
+		c.timer.Start(time.Now())
 	}
 }
 
 // TimerStarted reports whether gameplay has begun.
 func (c *Controller) TimerStarted() bool {
-	return c.timerStarted
+	return c.timer.Started()
 }
 
 // ToggleReferencePreview toggles the completed-image reference while playing.
@@ -336,10 +343,7 @@ func (c *Controller) ShowReferencePreview() bool {
 
 // Elapsed returns the current gameplay duration.
 func (c *Controller) Elapsed() time.Duration {
-	if c.timerRunning {
-		return c.elapsed + time.Since(c.startedAt)
-	}
-	return c.elapsed
+	return c.timer.Elapsed(time.Now())
 }
 
 // StopTimer stops the timer, preserving the elapsed duration.
@@ -348,10 +352,7 @@ func (c *Controller) StopTimer() {
 }
 
 func (c *Controller) stopTimer() {
-	if c.timerRunning {
-		c.elapsed = c.Elapsed()
-		c.timerRunning = false
-	}
+	c.timer.Pause(time.Now())
 }
 
 func (c *Controller) resetAfterSessionAction() {
@@ -362,10 +363,7 @@ func (c *Controller) resetAfterSessionAction() {
 	c.invalidUntil = time.Time{}
 	c.showReferencePreview = false
 	c.isPersonalBest = false
-	c.startedAt = time.Time{}
-	c.elapsed = 0
-	c.timerStarted = false
-	c.timerRunning = false
+	c.timer.Reset()
 	c.loadBestResult()
 }
 
@@ -384,7 +382,12 @@ func (c *Controller) loadBestResult() {
 	if c.scoreStore == nil {
 		return
 	}
-	result, ok := c.scoreStore.Get(c.session.ImagePath(), string(c.play.Mode), c.play.Rows, c.play.Cols)
+	result, ok, err := c.scoreStore.Get(c.session.ImagePath(), string(c.play.Mode), c.play.Rows, c.play.Cols)
+	if err != nil {
+		c.persistenceError = fmt.Sprintf("personal best load failed: %v", err)
+		return
+	}
+	c.persistenceError = ""
 	if !ok {
 		return
 	}
@@ -406,8 +409,10 @@ func (c *Controller) recordResult() {
 		c.Elapsed(),
 	)
 	if err != nil {
+		c.persistenceError = fmt.Sprintf("personal best save failed: %v", err)
 		return
 	}
+	c.persistenceError = ""
 	c.bestMoveCount = result.Moves
 	c.bestElapsed = result.Elapsed
 	c.isPersonalBest = personalBest

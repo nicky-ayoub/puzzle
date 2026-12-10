@@ -2,7 +2,6 @@
 package fyne
 
 import (
-	"fmt"
 	"image/color"
 
 	// Register JPEG image format for decoding.
@@ -11,7 +10,6 @@ import (
 	_ "image/png"
 	"log"
 	"math"
-	"path/filepath"
 	"time"
 
 	"puzzle/application"
@@ -198,50 +196,6 @@ func (u *UI) handleSliderDrag(deltaX, deltaY float32) {
 	u.afterMove()
 }
 
-func (u *UI) tileAtPoint(x, y float32) (int, int, bool) {
-	if u.board == nil {
-		return 0, 0, false
-	}
-	state := u.currentState()
-	boardX, boardY, boardWidth, boardHeight, scale := u.boardGeometry(
-		int(u.board.Size().Width), int(u.board.Size().Height),
-	)
-	if scale <= 0 || x < float32(boardX) || y < float32(boardY) ||
-		x >= float32(boardX+boardWidth) || y >= float32(boardY+boardHeight) {
-		return 0, 0, false
-	}
-
-	col := int((float64(x) - boardX) / (float64(state.TSize.X) * scale))
-	row := int((float64(y) - boardY) / (float64(state.TSize.Y) * scale))
-	if row < 0 || row >= state.Rows || col < 0 || col >= state.Cols {
-		return 0, 0, false
-	}
-	return row, col, true
-}
-
-func (u *UI) boardGeometry(screenWidth, screenHeight int) (boardX, boardY, boardWidth, boardHeight, scale float64) {
-	state := u.currentState()
-	if state.Size.X <= 0 || state.Size.Y <= 0 {
-		return 0, 0, 0, 0, 0
-	}
-
-	availableWidth := float64(screenWidth - 80)
-	availableHeight := float64(screenHeight - 80)
-	scale = math.Min(availableWidth/float64(state.Size.X), availableHeight/float64(state.Size.Y))
-	if scale > 1 {
-		scale = 1
-	}
-	if scale <= 0 {
-		scale = 1
-	}
-
-	boardWidth = float64(state.Size.X) * scale
-	boardHeight = float64(state.Size.Y) * scale
-	boardX = (float64(screenWidth) - boardWidth) / 2
-	boardY = (float64(screenHeight) - boardHeight) / 2
-	return
-}
-
 func (u *UI) showError(err error) {
 	if err == nil {
 		return
@@ -301,13 +255,6 @@ func (u *UI) gameContent(state application.State) fyne.CanvasObject {
 	return container.NewBorder(container.NewHBox(headerObjects...), nil, nil, nil, boardContent)
 }
 
-func referencePreviewButtonLabel(showing bool) string {
-	if showing {
-		return "Hide preview"
-	}
-	return "Reference preview"
-}
-
 func (u *UI) toggleReferencePreview() {
 	u.Controller.ToggleReferencePreview()
 	u.refreshContent()
@@ -340,116 +287,6 @@ func (u *UI) buildContent(state application.State, showBanner bool) fyne.CanvasO
 	}
 }
 
-func (u *UI) withOverlay(background, panel fyne.CanvasObject) fyne.CanvasObject {
-	dim := canvas.NewRectangle(colorDim)
-	return container.NewStack(background, dim, container.NewCenter(container.NewPadded(panel)))
-}
-
-func (u *UI) pauseMenu() fyne.CanvasObject {
-	presetButton := func(label string, size int) fyne.CanvasObject {
-		return widget.NewButton(label, func() {
-			u.runAction(func() error { return u.setDifficulty(size) })
-		})
-	}
-
-	return container.NewVBox(
-		widget.NewLabelWithStyle("Paused", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
-		widget.NewButton("Resume", u.resumeGame),
-		widget.NewButton("Restart", func() { u.runAction(u.replayImage) }),
-		widget.NewButton("Choose image", u.openImagePicker),
-		widget.NewButton("Quit", u.app.Quit),
-		widget.NewSeparator(),
-		widget.NewLabelWithStyle("Difficulty", fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
-		container.NewGridWithColumns(2,
-			presetButton("Easy (3x3)", 3),
-			presetButton("Normal (4x4)", 4),
-			presetButton("Hard (5x5)", 5),
-			presetButton("Expert (6x6)", 6),
-		),
-	)
-}
-
-func (u *UI) imagePicker(initial bool) fyne.CanvasObject {
-	images := u.Controller.Images()
-	list := widget.NewList(
-		func() int { return len(images) },
-		func() fyne.CanvasObject { return widget.NewLabel("") },
-		func(id widget.ListItemID, object fyne.CanvasObject) {
-			object.(*widget.Label).SetText(filepath.Base(images[id]))
-		},
-	)
-	u.imageList = list
-	list.OnSelected = func(id widget.ListItemID) {
-		if u.suppressImageSelection {
-			return
-		}
-		if initial {
-			u.imageChoice = int(id)
-			return
-		}
-		u.runAction(func() error { return u.selectImage(int(id)) })
-	}
-	if u.imageChoice >= 0 && u.imageChoice < len(images) {
-		u.suppressImageSelection = true
-		list.Select(widget.ListItemID(u.imageChoice))
-		u.suppressImageSelection = false
-	}
-
-	title := "Choose an image"
-	actionLabel := "Back"
-	action := u.closeImagePicker
-	if initial {
-		title = "Choose your first puzzle"
-		actionLabel = "Start puzzle"
-		action = func() {
-			if u.imageChoice >= 0 {
-				u.runAction(func() error { return u.selectImage(u.imageChoice) })
-			}
-		}
-	}
-
-	return container.NewVBox(
-		widget.NewLabelWithStyle(title, fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
-		container.NewGridWrap(fyne.NewSize(520, 360), list),
-		widget.NewButton(actionLabel, action),
-	)
-}
-
-func statsText(state application.State) string {
-	totalSeconds := int(state.Elapsed / time.Second)
-	text := fmt.Sprintf("Moves: %d\nTime: %02d:%02d", state.MoveCount, totalSeconds/60, totalSeconds%60)
-	if state.SelectionPrompt != "" {
-		text += "\n" + state.SelectionPrompt
-	}
-	if state.BestMoveCount > 0 {
-		bestSeconds := int(state.BestElapsed / time.Second)
-		text += fmt.Sprintf("\nBest: %d moves / %02d:%02d",
-			state.BestMoveCount, bestSeconds/60, bestSeconds%60)
-	}
-	if state.Phase == application.PhaseWon && state.IsPersonalBest {
-		text += "\nNew personal best"
-	}
-	return text
-}
-
-func (u *UI) statusText(state application.State) string {
-	text := statsText(state)
-	if u.statusMessage != "" {
-		text += "\nError: " + u.statusMessage
-	}
-	return text
-}
-
-func (u *UI) refreshStats(state application.State) {
-	if u.statsLabel == nil {
-		return
-	}
-	text := u.statusText(state)
-	if u.statsLabel.Text != text {
-		u.statsLabel.SetText(text)
-	}
-}
-
 func (u *UI) scheduleTransientRefresh(state application.State, showBanner bool) {
 	var next time.Time
 	if state.HasInvalid {
@@ -476,6 +313,7 @@ func (u *UI) scheduleTransientRefresh(state application.State, showBanner bool) 
 			if u.isClosed() {
 				return
 			}
+			u.Controller.RefreshTransientState(time.Now())
 			u.refreshContent()
 		})
 	})
@@ -646,190 +484,4 @@ func (u *UI) refreshLoop() {
 			})
 		}
 	}
-}
-
-type puzzleBoard struct {
-	widget.BaseWidget
-	ui         *UI
-	dragged    fyne.Delta
-	isDragging bool
-}
-
-func newPuzzleBoard(ui *UI) *puzzleBoard {
-	board := &puzzleBoard{ui: ui}
-	board.ExtendBaseWidget(board)
-	return board
-}
-
-func (b *puzzleBoard) CreateRenderer() fyne.WidgetRenderer {
-	return &puzzleBoardRenderer{board: b}
-}
-
-func (b *puzzleBoard) Tapped(event *fyne.PointEvent) {
-	if b.ui.Controller.Phase() != application.PhasePlaying {
-		return
-	}
-	row, col, ok := b.ui.tileAtPoint(event.Position.X, event.Position.Y)
-	if !ok {
-		return
-	}
-	switch b.ui.currentState().Mode {
-	case core.ClassicMode:
-		b.ui.handleClassicSelection(row, col)
-	default:
-		b.ui.handleSliderSelection(row, col)
-	}
-}
-
-func (b *puzzleBoard) Dragged(event *fyne.DragEvent) {
-	b.isDragging = true
-	b.dragged.DX += event.Dragged.DX
-	b.dragged.DY += event.Dragged.DY
-}
-
-func (b *puzzleBoard) DragEnd() {
-	if b.isDragging && b.ui.Controller.Phase() == application.PhasePlaying &&
-		b.ui.currentState().Mode == core.SliderMode {
-		b.ui.handleSliderDrag(b.dragged.DX, b.dragged.DY)
-	}
-	b.dragged = fyne.Delta{}
-	b.isDragging = false
-}
-
-type puzzleBoardRenderer struct {
-	board   *puzzleBoard
-	objects []fyne.CanvasObject
-}
-
-func (r *puzzleBoardRenderer) Destroy() {}
-
-func (r *puzzleBoardRenderer) Layout(size fyne.Size) {
-	r.rebuild(size)
-}
-
-func (r *puzzleBoardRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(160, 160)
-}
-
-func (r *puzzleBoardRenderer) Objects() []fyne.CanvasObject {
-	return r.objects
-}
-
-func (r *puzzleBoardRenderer) Refresh() {
-	r.rebuild(r.board.Size())
-	for _, object := range r.objects {
-		object.Refresh()
-	}
-}
-
-func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
-	objects := []fyne.CanvasObject{}
-	background := canvas.NewRectangle(color.NRGBA{R: 24, G: 24, B: 24, A: 255})
-	background.Resize(size)
-	objects = append(objects, background)
-
-	state := r.board.ui.currentState()
-	boardX, boardY, boardWidth, boardHeight, scale := r.board.ui.boardGeometry(
-		int(size.Width), int(size.Height),
-	)
-	if scale <= 0 {
-		r.objects = objects
-		return
-	}
-
-	if state.Phase == application.PhaseWon {
-		imageObject := canvas.NewImageFromImage(state.Image)
-		imageObject.FillMode = canvas.ImageFillStretch
-		imageObject.Move(fyne.NewPos(float32(boardX), float32(boardY)))
-		imageObject.Resize(fyne.NewSize(float32(boardWidth), float32(boardHeight)))
-		objects = append(objects, imageObject)
-		r.objects = objects
-		return
-	}
-
-	if state.HasInvalid &&
-		state.InvalidRow >= 0 && state.InvalidRow < state.Rows &&
-		state.InvalidCol >= 0 && state.InvalidCol < state.Cols {
-		x := boardX + float64(state.InvalidCol)*float64(state.TSize.X)*scale
-		y := boardY + float64(state.InvalidRow)*float64(state.TSize.Y)*scale
-		objects = append(objects, boardRect(
-			fyne.NewPos(float32(x), float32(y)),
-			fyne.NewSize(
-				float32(float64(state.TSize.X)*scale),
-				float32(float64(state.TSize.Y)*scale),
-			),
-			color.NRGBA{R: 255, G: 70, B: 70, A: 110},
-		))
-	}
-
-	for row, values := range state.Table {
-		for col, value := range values {
-			if value == 0 || value-1 < 0 || value-1 >= len(state.Tiles) {
-				continue
-			}
-			x := boardX + float64(col)*float64(state.TSize.X)*scale
-			y := boardY + float64(row)*float64(state.TSize.Y)*scale
-			tileSize := fyne.NewSize(
-				float32(float64(state.TSize.X)*scale),
-				float32(float64(state.TSize.Y)*scale),
-			)
-			position := fyne.NewPos(float32(x), float32(y))
-			misplacedClassicTile := state.Mode == core.ClassicMode &&
-				!tileAtDestination(value, row, col, state.Cols)
-			cornerRadius := float32(math.Min(
-				12*scale,
-				math.Min(float64(tileSize.Width/4), float64(tileSize.Height/4)),
-			))
-
-			tile := canvas.NewImageFromImage(state.Tiles[value-1])
-			tile.FillMode = canvas.ImageFillStretch
-			if misplacedClassicTile {
-				tile.CornerRadius = cornerRadius
-			}
-			tile.Move(position)
-			tile.Resize(tileSize)
-			objects = append(objects, tile)
-
-			if misplacedClassicTile {
-				boundary := canvas.NewRectangle(color.NRGBA{})
-				boundary.CornerRadius = cornerRadius
-				boundary.StrokeColor = color.NRGBA{R: 255, G: 255, B: 255, A: 190}
-				boundary.StrokeWidth = float32(math.Min(
-					2*scale,
-					math.Min(float64(tileSize.Width/8), float64(tileSize.Height/8)),
-				))
-				boundary.Move(position)
-				boundary.Resize(tileSize)
-				objects = append(objects, boundary)
-			}
-
-			if state.Mode == core.ClassicMode && state.HasSelection &&
-				row == state.SelectedRow && col == state.SelectedCol {
-				objects = append(objects, boardRect(position, tileSize, color.NRGBA{R: 255, G: 235, B: 80, A: 90}))
-				border := float32(math.Min(4*scale, math.Min(float64(tileSize.Width/3), float64(tileSize.Height/3))))
-				objects = append(objects,
-					boardRect(position, fyne.NewSize(tileSize.Width, border), color.NRGBA{R: 255, G: 128, B: 0, A: 255}),
-					boardRect(fyne.NewPos(position.X, position.Y+tileSize.Height-border), fyne.NewSize(tileSize.Width, border), color.NRGBA{R: 255, G: 128, B: 0, A: 255}),
-					boardRect(position, fyne.NewSize(border, tileSize.Height), color.NRGBA{R: 255, G: 128, B: 0, A: 255}),
-					boardRect(fyne.NewPos(position.X+tileSize.Width-border, position.Y), fyne.NewSize(border, tileSize.Height), color.NRGBA{R: 255, G: 128, B: 0, A: 255}),
-				)
-			}
-		}
-	}
-	r.objects = objects
-}
-
-func tileAtDestination(value, row, col, cols int) bool {
-	if value <= 0 || cols <= 0 {
-		return false
-	}
-	destination := value - 1
-	return destination/cols == row && destination%cols == col
-}
-
-func boardRect(position fyne.Position, size fyne.Size, fill color.Color) *canvas.Rectangle {
-	rect := canvas.NewRectangle(fill)
-	rect.Move(position)
-	rect.Resize(size)
-	return rect
 }

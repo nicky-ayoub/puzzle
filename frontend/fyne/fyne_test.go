@@ -76,3 +76,15 @@ func TestStatsTextIncludesPersonalBest(t *testing.T) {
 		t.Fatalf("statsText() = %q, want personal-best details", got)
 	}
 }
+
+func TestStatsTextIncludesPersistenceError(t *testing.T) {
+	state := application.State{
+		PersistenceError: "personal best save failed: disk full",
+	}
+
+	ui := &UI{}
+	got := ui.statusText(state)
+	if !strings.Contains(got, "Scores: personal best save failed: disk full") {
+		t.Fatalf("statusText() = %q, want persistence error", got)
+	}
+}

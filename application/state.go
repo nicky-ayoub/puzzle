@@ -32,15 +32,13 @@ type State struct {
 	BestMoveCount        int
 	BestElapsed          time.Duration
 	IsPersonalBest       bool
+	PersistenceError     string
 }
 
 // NewState returns a snapshot for frontend rendering.
 func NewState(c *Controller) State {
 	now := time.Now()
 	invalid := c.invalid && now.Before(c.invalidUntil)
-	if c.invalid && !invalid {
-		c.invalid = false
-	}
 	invalidUntil := time.Time{}
 	if invalid {
 		invalidUntil = c.invalidUntil
@@ -70,6 +68,7 @@ func NewState(c *Controller) State {
 		BestMoveCount:        c.bestMoveCount,
 		BestElapsed:          c.bestElapsed,
 		IsPersonalBest:       c.isPersonalBest,
+		PersistenceError:     c.persistenceError,
 	}
 }
 

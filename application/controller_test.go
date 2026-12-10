@@ -1,11 +1,14 @@
 package application
 
 import (
+	"errors"
 	"image"
 	"image/png"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"puzzle/core"
 	"puzzle/scores"
@@ -293,12 +296,40 @@ func TestControllerRecordsPersonalBestOnWin(t *testing.T) {
 		t.Fatalf("BestMoveCount = %d, want 0", state.BestMoveCount)
 	}
 
-	result, ok := store.Get(puzzleSession.ImagePath(), string(core.ClassicMode), 3, 3)
+	result, ok, err := store.Get(puzzleSession.ImagePath(), string(core.ClassicMode), 3, 3)
 	if !ok {
 		t.Fatal("win was not persisted")
 	}
+	if err != nil {
+		t.Fatal(err)
+	}
 	if result.Moves != 0 {
 		t.Fatalf("persisted Moves = %d, want 0", result.Moves)
+	}
+}
+
+func TestControllerWinContinuesWhenPersistenceFails(t *testing.T) {
+	puzzleSession := controllerTestSession(t)
+	puzzleSession.Play().Table = core.DefaultClassicTable(3, 3)
+	blockingFile := filepath.Join(t.TempDir(), "blocking-file")
+	if err := os.WriteFile(blockingFile, []byte("not a directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := scores.New(filepath.Join(blockingFile, "scores.json"))
+	controller := NewControllerWithStore(puzzleSession, store)
+
+	if err := controller.SwapClassicTiles(0, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	state := controller.State()
+	if state.Phase != PhaseWon {
+		t.Fatalf("Phase() = %v, want won", state.Phase)
+	}
+	if state.IsPersonalBest {
+		t.Fatal("failed persistence was marked as a personal best")
+	}
+	if state.PersistenceError == "" {
+		t.Fatal("failed persistence did not expose an error")
 	}
 }
 
@@ -310,5 +341,126 @@ func TestControllerStateCopiesBoard(t *testing.T) {
 
 	if controller.State().Table[0][0] != original {
 		t.Fatal("State() exposed mutable controller board state")
+	}
+}
+
+func TestControllerStateDoesNotExpireTransientFeedback(t *testing.T) {
+	controller := NewController(controllerTestSessionWithMode(t, core.SliderMode))
+	controller.markInvalid(1, 1)
+	controller.invalidUntil = time.Now().Add(-time.Millisecond)
+
+	for i := 0; i < 2; i++ {
+		state := controller.State()
+		if state.HasInvalid {
+			t.Fatal("State() reported expired invalid feedback")
+		}
+		if _, _, active := controller.InvalidSelection(); !active {
+			t.Fatal("State() or InvalidSelection() expired invalid feedback as a side effect")
+		}
+	}
+
+	if !controller.RefreshTransientState(time.Now()) {
+		t.Fatal("RefreshTransientState() did not expire expired feedback")
+	}
+	if controller.State().HasInvalid {
+		t.Fatal("RefreshTransientState() did not remove expired feedback")
+	}
+	if _, _, active := controller.InvalidSelection(); active {
+		t.Fatal("InvalidSelection() remained active after explicit refresh")
+	}
+}
+
+type fakeScoreStore struct {
+	result       scores.Result
+	found        bool
+	getErr       error
+	update       scores.Result
+	personalBest bool
+	updateErr    error
+	updateCalls  int
+}
+
+func (s *fakeScoreStore) Get(imagePath, mode string, rows, cols int) (scores.Result, bool, error) {
+	return s.result, s.found, s.getErr
+}
+
+func (s *fakeScoreStore) Update(imagePath, mode string, rows, cols, moves int, elapsed time.Duration) (scores.Result, bool, error) {
+	s.updateCalls++
+	return s.update, s.personalBest, s.updateErr
+}
+
+func TestControllerUsesSubstitutedScoreStore(t *testing.T) {
+	puzzleSession := controllerTestSession(t)
+	store := &fakeScoreStore{
+		result:       scores.Result{Moves: 9, Elapsed: 12 * time.Second},
+		found:        true,
+		update:       scores.Result{Moves: 5, Elapsed: 8 * time.Second},
+		personalBest: true,
+	}
+	controller := NewControllerWithStore(puzzleSession, store)
+
+	if got := controller.State().BestMoveCount; got != 9 {
+		t.Fatalf("loaded BestMoveCount = %d, want 9", got)
+	}
+
+	puzzleSession.Play().Table = core.DefaultClassicTable(3, 3)
+	if err := controller.SwapClassicTiles(0, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if store.updateCalls != 1 {
+		t.Fatalf("Update calls = %d, want 1", store.updateCalls)
+	}
+	state := controller.State()
+	if state.Phase != PhaseWon || !state.IsPersonalBest {
+		t.Fatalf("won state = phase %v personalBest %t", state.Phase, state.IsPersonalBest)
+	}
+}
+
+func TestControllerSurfacesFakeStoreErrors(t *testing.T) {
+	puzzleSession := controllerTestSession(t)
+	store := &fakeScoreStore{getErr: errors.New("load denied")}
+	controller := NewControllerWithStore(puzzleSession, store)
+	if got := controller.State().PersistenceError; got == "" {
+		t.Fatal("load error was not exposed")
+	}
+
+	puzzleSession.Play().Table = core.DefaultClassicTable(3, 3)
+	store.updateErr = errors.New("save denied")
+	if err := controller.SwapClassicTiles(0, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	state := controller.State()
+	if state.IsPersonalBest {
+		t.Fatal("failed fake-store save was marked as personal best")
+	}
+	if got := state.PersistenceError; got == "" {
+		t.Fatal("save error was not exposed")
+	}
+}
+
+func TestConcurrentStateReadsReturnCopies(t *testing.T) {
+	controller := NewController(controllerTestSession(t))
+	var wait sync.WaitGroup
+	errorsCh := make(chan error, 16)
+
+	for i := 0; i < 16; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			state := controller.State()
+			if len(state.Table) == 0 || len(state.Table[0]) == 0 {
+				errorsCh <- errors.New("snapshot returned an empty board")
+				return
+			}
+			state.Table[0][0]++
+			if controller.State().Table[0][0] == state.Table[0][0] {
+				errorsCh <- errors.New("snapshot exposed mutable board storage")
+			}
+		}()
+	}
+	wait.Wait()
+	close(errorsCh)
+	for err := range errorsCh {
+		t.Error(err)
 	}
 }

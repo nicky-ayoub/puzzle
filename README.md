@@ -62,6 +62,18 @@ picker. Select an image and choose `Start puzzle` to begin.
 Completed puzzles record local personal bests by image, game mode, and board
 size. Records are stored in the operating system's user configuration directory
 under `puzzle/best_scores.json`; missing or corrupt records are ignored safely.
+Personal-best identity follows unchanged image contents across supported moves
+and renames. Existing absolute-path records remain compatible and migrate to the
+stable identity after an update.
+Concurrent puzzle processes serialize personal-best updates, preserving each
+process's independent completion results.
+
+Score storage is platform-local under the operating system user configuration
+directory:
+Unix-like systems commonly use `~/.config/puzzle/best_scores.json`, macOS uses
+the platform user configuration location, and Windows uses the Windows user
+configuration location. The format remains versioned JSON. Writes use atomic
+replacement and process-safe locking, then clean stale score temporary files.
 
 ## Image scaling
 

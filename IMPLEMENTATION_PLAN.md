@@ -1,150 +1,171 @@
-# Puzzle Implementation Plan
+# Architectural Improvement Plan
 
-This plan covers the remaining UX work after the current baseline. Items should
-be implemented one at a time in the order below. Animation and sound are kept
-as future potential work and are not part of the active sequence.
+This list replaces the completed feature plan. Work is prioritized by direct
+effect on the player, followed by maintainability and future safety. Complete
+items in priority order unless a smaller foundational change is needed first.
 
-## 1. Pre-puzzle image selection
+## 1. Make personal-best persistence reliable
 
-Status: Implemented.
+This is the highest-impact improvement because it affects replay progress and
+can silently lose or misreport a player's result.
 
-Add a start screen or initial image-picker state so a player can choose a
-catalog image before the first puzzle begins.
+Status: Implemented explicit recovery and error reporting.
 
-- Reuse the existing sorted catalog and supported-image discovery.
-- Preserve `--image` and `PUZZLE_IMAGE_DIR` as defaults and automation inputs.
-- Present the bundled catalog in a keyboard-, mouse-, and touch-accessible view.
-- Starting a puzzle from the picker should create a fresh board with the
-  selected image and current difficulty.
-- Preserve access to the existing post-win and pause-menu image pickers.
+- Preserve the explicit differences between corrupt JSON, missing files,
+  permission errors, disk failures, and successful updates.
+- Add a user-visible or consistently logged persistence failure path.
+- Prevent malformed or partially written records from corrupting valid state.
+- Add tests for read-only directories, write failures, interrupted writes,
+  invalid field values, and unsupported versions.
+- Do not record a result until the completion and persistence rules are
+  unambiguous.
 
-Likely areas:
-- `frontend/fyne/fyne.go`
+Primary areas:
+- `scores/scores.go`
 - `application/controller.go`
-- `application/state.go`
+- Application and score tests
+
+Done when: Gameplay continues safely and users are never shown a success-shaped
+result for a score that could not be saved.
+
+## 2. Use stable personal-best identities
+
+Status: Implemented content-derived identities with legacy migration.
+
+Absolute image paths are not durable identifiers because moving, renaming, or
+reinstalling an image directory can separate a user from previous records.
+
+- Define a stable identity strategy per catalog entry.
+- Consider content-derived hashes when image contents should define identity.
+- Consider a catalog-relative path for bundled image stability.
+- Preserve compatibility with existing absolute-path records if migration is
+  needed.
+- Include mode and dimensions in the identity deterministically.
+
+Primary areas:
+- `scores/scores.go`
 - `catalog/catalog.go`
+- `session/session.go`
 
-Done when: A player can open the application, select an image, and start its
-puzzle without using command-line flags.
+Done when: A user's personal best follows the intended image across supported
+directory moves and bundled-file changes.
 
-## 2. Reference-image preview
+## 3. Protect score updates across concurrent processes
 
-Status: Implemented.
+Status: Implemented bounded process-safe locking around update transactions.
 
-Add a compact completed-image preview that helps players compare tiles with
-the solved image without obscuring the board.
+Read-modify-write operations can lose records if two puzzle instances finish at
+once.
 
-- Use the current source image and preserve its aspect ratio.
-- Support a hold-to-preview `Space` action and/or a menu toggle.
-- Add a clear, reversible preview state to the application snapshot.
-- Scale the preview according to available frontend geometry.
-- Use the same board and viewport geometry helpers where possible.
+- Add process-safe locking or serialize updates around load, compare, and save.
+- Retain bounded atomic writes.
+- Add a concurrent-update test or integration test.
+- Decide whether a stale in-memory best should be refreshed after external
+  updates.
 
-Likely areas:
+Primary areas:
+- `scores/scores.go`
+- Score tests
+
+Done when: Concurrent completions cannot silently overwrite one another's
+personal best.
+
+## 4. Make state snapshots side-effect free
+
+Status: Implemented explicit transient-state refresh.
+
+`State()` currently can expire invalid-feedback state inside the snapshot
+builder. Rendering should not mutate controller state.
+
+- Move invalid-feedback expiration out of `NewState`.
+- Have the controller or transient refresh loop own expiration.
+- Keep snapshots copy-based and read-only.
+- Clarify whether transient state is represented by active timestamps or
+  polled flags.
+
+Primary areas:
+- `application/state.go`
+- `application/controller.go`
+- Fyne transient refresh logic
+
+Done when: Calling `Controller.State()` repeatedly has no behavioral side
+effects.
+
+## 5. Split oversized frontend responsibilities
+
+Status: Split board, menu, and reusable component responsibilities into focused Fyne files.
+
+The Fyne file combines startup, application shell, menus, keyboard/pointer
+input, rendering, timers, overlays, and board hit-testing.
+
+- Extract the custom board widget and renderer.
+- Extract image-picker and pause/result menu builders.
+- Extract reusable preview and status components.
+- Keep Fyne types out of the controller and core.
+- Preserve shared viewport and hit-testing helpers.
+
+Primary areas:
+- `frontend/fyne/fyne.go`
+- New focused Fyne implementation files
+- Fyne tests
+
+Done when: A developer can change one UI surface without reading or editing
+unrelated Fyne behavior.
+
+## 6. Reduce controller breadth
+
+Status: Added a narrow score-store interface and extracted timer behavior.
+
+The controller currently owns gameplay, timers, phases, selection, preview,
+invalid feedback, sessions, and scores.
+
+- Introduce narrow interfaces for score persistence.
+- Separate timer/elapsed behavior from puzzle command routing.
+- Consider dedicated session or UI-state components for large additions.
+- Keep the controller as the command/application boundary.
+
+Primary areas:
 - `application/controller.go`
 - `application/state.go`
+- `scores/scores.go`
+
+Done when: Controller fields and methods can be grouped by clear responsibilities
+and persistence can be substituted in tests without defaulting silently.
+
+## 7. Add synchronization and thread ownership documentation
+
+Status: Documented UI-thread/controller/persistence ownership and added snapshot race coverage.
+
+Fyne callbacks, refresh timers, and score persistence may execute around UI
+updates or disk operations.
+
+- Document which goroutines may call controller methods and Fyne APIs.
+- Route UI mutations through Fyne's UI thread helper consistently.
+- Guard or eliminate shared controller state where concurrent access is possible.
+- Add a race-sensitive test strategy for refresh and transient timers.
+
+Primary areas:
 - `frontend/fyne/fyne.go`
-- Fyne tests covering geometry or preview state
-
-Done when: Players can reference the completed image while it remains separate
-from and non-obscuring to the puzzle board.
-
-## 3. Invalid-move and keyboard feedback
-
-Status: Implemented.
-
-Make rejected actions consistently visible without blocking input or changing
-board state.
-
-- Reuse short visual invalid-action feedback for non-adjacent slider clicks.
-- Add equivalent feedback for arrow-key attempts that move outside the board.
-- Decide whether classic mode needs an invalid-selection rule. A same-tile
-  second selection and selection of no tile are likely candidates.
-- Route frontend feedback through the existing application invalid-state
-  mechanism rather than mutating rendered state directly.
-- Ensure feedback automatically expires and does not leave the board looking
-  permanently selected or invalid.
-
-Likely areas:
 - `application/controller.go`
-- `application/state.go`
-- `core/core.go`
-- `frontend/fyne/fyne.go`
-- Existing application, core, and Fyne tests
 
-Done when: Every rejected slider or classic action produces a clear,
-short-lived indication that the input was received.
+Done when: The UI-thread and background-thread ownership rules are explicit
+and no stateful callback depends on accidental timing.
 
-## 4. Classic selection guidance
+## 8. Improve cross-platform persistence guarantees
 
-Status: Implemented prompt guidance; swap animation deferred to future polish.
+Status: Implemented platform-specific atomic replacement and stale temporary cleanup.
 
-Improve the feedback shown after a player selects the first classic-mode tile.
+Atomic replacement behavior and user config paths vary across operating
+systems.
 
-- Add a clear prompt or status text explaining that another tile is required.
-- Keep the existing selected-tile outline and scaling behavior.
-- Clear the prompt and selection when starting, restarting, changing images,
-  changing difficulty, pausing, or winning.
-- Add a short, skippable swap transition only if it can preserve immediate
-  input correctness and current board state.
+- Verify Windows replacement semantics and file permissions.
+- Use platform-appropriate file locking if cross-process updates are added.
+- Validate that score directory creation and temporary-file cleanup are reliable.
+- Document storage and migration behavior for each supported platform.
 
-Likely areas:
-- `application/controller.go`
-- `application/state.go`
-- `frontend/fyne/fyne.go`
-- Core classic-selection tests
+Primary areas:
+- `scores/scores.go`
+- Architecture and README documentation
 
-Done when: Players can always tell whether they have selected a tile and what
-action is expected next.
-
-## 5. Local best-score tracking
-
-Status: Implemented.
-
-Persist and display personal best results after the core UX work is complete.
-
-- Store best move count and elapsed time per image, game mode, and board size.
-- Keep data in a local player-owned location.
-- Use an application/session package or dedicated local data package.
-- Add a versioned, bounded, and corrupt-data-safe storage format.
-- Record a result only for completed puzzles.
-- Display personal bests on the result screen and tolerate missing records.
-
-Likely areas:
-- `application/controller.go`
-- `application/state.go`
-- `session/` or a new local score package
-- `frontend/fyne/fyne.go`
-- Best-score storage and application tests
-
-Done when: Completed puzzles can update, preserve, and display local personal
-bests for the matching image, mode, and board size.
-
-## Future potential work
-
-### 6. Animation and sound
-
-This is intentionally not part of the active implementation sequence.
-
-- Animate slider tile movement and classic tile swaps.
-- Add optional tile, selection, invalid-action, and completion sounds.
-- Add a setting that disables audio.
-- Keep animations short, skippable, and independent of board correctness.
-- Ensure audio and animation preferences remain local and do not affect tests
-  or headless operation.
-
-Revisit after pre-puzzle selection, reference preview, invalid feedback,
-classic selection guidance, and best-score tracking are complete.
-
-## Iteration workflow
-
-For each active step:
-
-1. Inspect the smallest relevant set of application, core, session, and Fyne
-   surfaces.
-2. Add focused tests for changed behavior before or alongside implementation.
-3. Keep state mutations in the controller or core; keep Fyne responsible for
-   rendering and input translation.
-4. Run `gofmt`, `go test ./...`, and `make lint`.
-5. Update [UX_ROADMAP.md](UX_ROADMAP.md) checkboxes and this plan if scope
-   or completion details change.
+Done when: Score storage behaves consistently across supported desktop
+platforms and leaves no temporary files or partial JSON.
