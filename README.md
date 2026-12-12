@@ -14,6 +14,26 @@ sliding puzzle or swap tiles in classic mode.
 go run .
 ```
 
+## Build and release
+
+Run `make test` and `make lint` before releasing. Create an exact Git tag for
+the release (for example, `v1.0.0`) and run:
+
+```sh
+make release
+```
+
+The target reruns tests and lint checks, then creates a platform-specific binary
+in `dist/`. The version comes from the current exact Git tag and the release
+date defaults to the current UTC date. Both can be provided explicitly:
+
+```sh
+make release VERSION=v1.0.0 RELEASE_DATE=2026-12-09
+```
+
+`make build` builds the local `puzzle` executable with the same version
+metadata. Untagged development builds show `development` as their version.
+
 By default, the game loads the first supported image in the sorted `assets/`
 catalog and starts a 5x5 slider puzzle. Choose an image and board settings on
 the command line:

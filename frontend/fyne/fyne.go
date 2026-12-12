@@ -52,6 +52,14 @@ type UI struct {
 
 var colorDim = color.NRGBA{A: 190}
 
+const appName = "Puzzle"
+
+var (
+	appVersion    = "development"
+	releaseDate   = "unreleased"
+	copyrightYear = "2026"
+)
+
 // NewFyneUIWithSize creates a new UI instance with the specified image path and board size, using the default game mode (slider).
 func NewFyneUIWithSize(imagePath string, rows, cols int) (*UI, error) {
 	return NewFyneUIWithGame(imagePath, rows, cols, core.SliderMode)
@@ -451,7 +459,10 @@ func (u *UI) screenSize() (int, int) {
 // Run initializes and runs the Fyne game window.
 func (u *UI) Run() {
 	screenWidth, screenHeight := u.screenSize()
-	u.window = u.app.NewWindow("Fyne Puzzle Game")
+	u.window = u.app.NewWindow(appName)
+	u.window.SetMainMenu(fyne.NewMainMenu(
+		fyne.NewMenu("Help", fyne.NewMenuItem("About", u.showAbout)),
+	))
 	u.window.Resize(fyne.NewSize(float32(screenWidth), float32(screenHeight)))
 	u.window.Canvas().SetOnTypedKey(u.handleKey)
 	u.refreshStop = make(chan struct{})

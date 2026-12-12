@@ -1,13 +1,26 @@
 package fyne
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
+
+func aboutMessage() string {
+	return fmt.Sprintf(
+		"%s\nVersion: %s\nRelease date: %s\nAuthor: Nicky Ayoub\nCopyright (c) %s Nicky Ayoub",
+		appName, appVersion, releaseDate, copyrightYear,
+	)
+}
+
+func (u *UI) showAbout() {
+	dialog.NewInformation("About "+appName, aboutMessage(), u.window).Show()
+}
 
 func (u *UI) withOverlay(background, panel fyne.CanvasObject) fyne.CanvasObject {
 	dim := canvas.NewRectangle(colorDim)

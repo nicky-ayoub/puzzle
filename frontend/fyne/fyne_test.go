@@ -45,6 +45,21 @@ func TestReferencePreviewButtonLabel(t *testing.T) {
 	}
 }
 
+func TestAboutMessageIncludesReleaseAndCopyrightDetails(t *testing.T) {
+	message := aboutMessage()
+	for _, want := range []string{
+		"Puzzle",
+		"Version: " + appVersion,
+		"Release date: " + releaseDate,
+		"Author: Nicky Ayoub",
+		"Copyright (c) " + copyrightYear + " Nicky Ayoub",
+	} {
+		if !strings.Contains(message, want) {
+			t.Errorf("aboutMessage() = %q, want it to contain %q", message, want)
+		}
+	}
+}
+
 func TestStatsTextIncludesClassicSelectionPrompt(t *testing.T) {
 	state := application.State{
 		MoveCount:       3,
