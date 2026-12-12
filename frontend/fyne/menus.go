@@ -7,7 +7,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -19,7 +18,16 @@ func aboutMessage() string {
 }
 
 func (u *UI) showAbout() {
-	dialog.NewInformation("About "+appName, aboutMessage(), u.window).Show()
+	var popup *widget.PopUp
+	content := container.NewVBox(
+		widget.NewLabelWithStyle("About "+appName, fyne.TextAlignCenter, fyne.TextStyle{Bold: true}),
+		widget.NewLabel(aboutMessage()),
+		widget.NewButton("Close", func() {
+			popup.Hide()
+		}),
+	)
+	popup = widget.NewModalPopUp(container.NewPadded(content), u.window.Canvas())
+	popup.Show()
 }
 
 func (u *UI) withOverlay(background, panel fyne.CanvasObject) fyne.CanvasObject {

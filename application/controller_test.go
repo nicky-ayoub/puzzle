@@ -380,11 +380,11 @@ type fakeScoreStore struct {
 	updateCalls  int
 }
 
-func (s *fakeScoreStore) Get(imagePath, mode string, rows, cols int) (scores.Result, bool, error) {
+func (s *fakeScoreStore) Get(_, _ string, _, _ int) (scores.Result, bool, error) {
 	return s.result, s.found, s.getErr
 }
 
-func (s *fakeScoreStore) Update(imagePath, mode string, rows, cols, moves int, elapsed time.Duration) (scores.Result, bool, error) {
+func (s *fakeScoreStore) Update(_, _ string, _, _, _ int, _ time.Duration) (scores.Result, bool, error) {
 	s.updateCalls++
 	return s.update, s.personalBest, s.updateErr
 }
