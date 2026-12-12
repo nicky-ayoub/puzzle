@@ -70,8 +70,11 @@ func TestStatsTextIncludesClassicSelectionPrompt(t *testing.T) {
 	got := statsText(state)
 	if !strings.Contains(got, "Moves: 3") ||
 		!strings.Contains(got, "Time: 01:05") ||
-		!strings.Contains(got, "Select another tile to swap") {
+		!strings.Contains(got, "Time: 01:05  Select another tile to swap") {
 		t.Fatalf("statsText() = %q, want moves, time, and selection prompt", got)
+	}
+	if strings.Contains(got, "\nSelect another tile to swap") {
+		t.Fatalf("statsText() = %q, selection prompt should share the time line", got)
 	}
 }
 

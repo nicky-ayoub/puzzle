@@ -18,7 +18,7 @@ func statsText(state application.State) string {
 	totalSeconds := int(state.Elapsed / time.Second)
 	text := fmt.Sprintf("Moves: %d\nTime: %02d:%02d", state.MoveCount, totalSeconds/60, totalSeconds%60)
 	if state.SelectionPrompt != "" {
-		text += "\n" + state.SelectionPrompt
+		text += "  " + state.SelectionPrompt
 	}
 	if state.BestMoveCount > 0 {
 		bestSeconds := int(state.BestElapsed / time.Second)
