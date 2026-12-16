@@ -25,7 +25,12 @@ func statsText(state application.State) string {
 		text += fmt.Sprintf("\nBest: %d moves / %02d:%02d",
 			state.BestMoveCount, bestSeconds/60, bestSeconds%60)
 	}
-	if state.Phase == application.PhaseWon && state.IsPersonalBest {
+	return text
+}
+
+func winBannerText(state application.State) string {
+	text := "Puzzle solved!"
+	if state.IsPersonalBest {
 		text += "\nNew personal best"
 	}
 	return text

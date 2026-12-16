@@ -274,7 +274,7 @@ func (u *UI) buildContent(state application.State, showBanner bool) fyne.CanvasO
 	if showBanner {
 		background := canvas.NewRectangle(color.NRGBA{R: 24, G: 24, B: 24, A: 210})
 		background.CornerRadius = 8
-		message := canvas.NewText("Puzzle solved!", color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+		message := canvas.NewText(winBannerText(state), color.NRGBA{R: 255, G: 255, B: 255, A: 255})
 		message.TextSize = 20
 		message.TextStyle = fyne.TextStyle{Bold: true}
 		toast := container.NewStack(background, container.NewPadded(container.NewCenter(message)))

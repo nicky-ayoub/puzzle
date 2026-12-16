@@ -89,9 +89,19 @@ func TestStatsTextIncludesPersonalBest(t *testing.T) {
 	}
 
 	got := statsText(state)
-	if !strings.Contains(got, "Best: 12 moves / 01:15") ||
-		!strings.Contains(got, "New personal best") {
-		t.Fatalf("statsText() = %q, want personal-best details", got)
+	if !strings.Contains(got, "Best: 12 moves / 01:15") {
+		t.Fatalf("statsText() = %q, want personal-best stats", got)
+	}
+	if strings.Contains(got, "New personal best") {
+		t.Fatalf("statsText() = %q, personal-best notice should not change the status height", got)
+	}
+
+	if got := winBannerText(state); got != "Puzzle solved!\nNew personal best" {
+		t.Fatalf("winBannerText() = %q, want solved and personal-best messages", got)
+	}
+	state.IsPersonalBest = false
+	if got := winBannerText(state); got != "Puzzle solved!" {
+		t.Fatalf("winBannerText() = %q, want solved message only", got)
 	}
 }
 
