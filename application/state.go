@@ -12,6 +12,7 @@ type State struct {
 	Rows                 int
 	Cols                 int
 	Table                [][]int
+	Rotations            [][]int
 	Tiles                []image.Image
 	Image                image.Image
 	Size                 image.Point
@@ -48,6 +49,7 @@ func NewState(c *Controller) State {
 		Rows:                 c.play.Rows,
 		Cols:                 c.play.Cols,
 		Table:                cloneTable(c.play.Table),
+		Rotations:            cloneTable(c.play.Rotations),
 		Tiles:                append([]image.Image(nil), c.play.Tiles...),
 		Image:                c.play.Image,
 		Size:                 c.play.Size,

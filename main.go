@@ -18,7 +18,7 @@ func resolveBoardSize() (string, string, int, int, string, error) {
 	rows := flag.Int("rows", config.DefaultRows, "board rows (3..15)")
 	cols := flag.Int("cols", config.DefaultCols, "board cols (3..15)")
 	size := flag.Int("size", 0, "square board size (3..15) - overrides rows and cols when > 0")
-	gameType := flag.String("game", config.DefaultGame, "game type: slider or classic")
+	gameType := flag.String("game", config.DefaultGame, "game type: slider, classic, or rotate")
 	flag.Parse()
 
 	if *size > 0 {

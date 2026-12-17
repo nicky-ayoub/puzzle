@@ -164,6 +164,11 @@ func (u *UI) handleSliderSelection(row, col int) {
 	u.afterMove()
 }
 
+func (u *UI) handleRotateSelection(row, col int) {
+	_ = u.Controller.RotateTile(row, col)
+	u.afterMove()
+}
+
 func (u *UI) afterMove() {
 	u.statusMessage = ""
 	if u.Controller.Phase() == application.PhaseWon {
@@ -438,7 +443,11 @@ func (u *UI) handleKey(event *fyne.KeyEvent) {
 }
 
 func (u *UI) move(direction application.Direction) {
-	if u.Controller.Phase() != application.PhasePlaying || u.currentState().Mode == core.ClassicMode {
+	if u.Controller.Phase() != application.PhasePlaying {
+		return
+	}
+	mode := u.currentState().Mode
+	if mode == core.ClassicMode || mode == core.RotateMode {
 		return
 	}
 	if err := u.Controller.Move(direction); err != nil {

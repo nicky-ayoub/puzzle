@@ -1,7 +1,9 @@
 package fyne
 
 import (
+	"image"
 	"image/color"
+	"image/draw"
 	"math"
 
 	"puzzle/application"
@@ -10,6 +12,8 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/widget"
+
+	"github.com/anthonynsimon/bild/transform"
 )
 
 func (u *UI) tileAtPoint(x, y float32) (int, int, bool) {
@@ -84,6 +88,8 @@ func (b *puzzleBoard) Tapped(event *fyne.PointEvent) {
 	switch b.ui.currentState().Mode {
 	case core.ClassicMode:
 		b.ui.handleClassicSelection(row, col)
+	case core.RotateMode:
+		b.ui.handleRotateSelection(row, col)
 	default:
 		b.ui.handleSliderSelection(row, col)
 	}
@@ -105,8 +111,9 @@ func (b *puzzleBoard) DragEnd() {
 }
 
 type puzzleBoardRenderer struct {
-	board   *puzzleBoard
-	objects []fyne.CanvasObject
+	board        *puzzleBoard
+	objects      []fyne.CanvasObject
+	rotatedTiles map[image.Image][]image.Image
 }
 
 func (r *puzzleBoardRenderer) Destroy() {}
@@ -132,6 +139,9 @@ func (r *puzzleBoardRenderer) Refresh() {
 
 func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
 	objects := []fyne.CanvasObject{}
+	if r.rotatedTiles == nil {
+		r.rotatedTiles = make(map[image.Image][]image.Image)
+	}
 	background := canvas.NewRectangle(color.NRGBA{R: 24, G: 24, B: 24, A: 255})
 	background.Resize(size)
 	objects = append(objects, background)
@@ -189,7 +199,9 @@ func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
 				math.Min(float64(tileSize.Width/4), float64(tileSize.Height/4)),
 			))
 
-			tile := canvas.NewImageFromImage(state.Tiles[value-1])
+			tile := canvas.NewImageFromImage(tileImageForState(
+				state, value, row, col, r.rotatedTiles,
+			))
 			tile.FillMode = canvas.ImageFillStretch
 			if misplacedClassicTile {
 				tile.CornerRadius = cornerRadius
@@ -225,6 +237,47 @@ func (r *puzzleBoardRenderer) rebuild(size fyne.Size) {
 		}
 	}
 	r.objects = objects
+}
+
+func tileImageForState(
+	state application.State,
+	value, row, col int,
+	rotatedTiles map[image.Image][]image.Image,
+) image.Image {
+	tile := state.Tiles[value-1]
+	if state.Mode != core.RotateMode ||
+		row < 0 || row >= len(state.Rotations) ||
+		col < 0 || col >= len(state.Rotations[row]) ||
+		state.Rotations[row][col] < 0 ||
+		state.Rotations[row][col] > 3 {
+		return tile
+	}
+	rotation := state.Rotations[row][col]
+	variants := rotatedTiles[tile]
+	if variants == nil {
+		variants = precomputeRotatedTile(tile)
+		rotatedTiles[tile] = variants
+	}
+	return variants[rotation]
+}
+
+func precomputeRotatedTile(tile image.Image) []image.Image {
+	bounds := tile.Bounds()
+	width, height := bounds.Dx(), bounds.Dy()
+	normalized := image.NewRGBA(image.Rect(0, 0, width, height))
+	draw.Draw(normalized, normalized.Bounds(), tile, bounds.Min, draw.Src)
+	variants := []image.Image{normalized}
+	for angle := 90; angle <= 270; angle += 90 {
+		rotated := transform.Rotate(
+			normalized,
+			float64(angle),
+			&transform.RotationOptions{ResizeBounds: true},
+		)
+		variants = append(variants, transform.Resize(
+			rotated, width, height, transform.NearestNeighbor,
+		))
+	}
+	return variants
 }
 
 func tileAtDestination(value, row, col, cols int) bool {

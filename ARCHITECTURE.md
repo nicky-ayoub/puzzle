@@ -17,7 +17,7 @@ personal results is isolated in `scores`.
 
 ## Package boundaries
 
-- `core` defines puzzle state, tile movement, game modes, win detection, and
+- `core` defines puzzle state, tile movement/rotation, game modes, win detection, and
   solvable slider-board generation.
 - `imagedata` defines the prepared image-and-tiles contract shared by games
   and image sources.
@@ -103,6 +103,10 @@ is used for pointer hit-testing. Fyne buttons and menus handle pause, image
 selection, difficulty presets, and win actions. The frontend refreshes the
 board and timer display periodically and handles F11 through Fyne's
 fullscreen window API.
+
+Rotate mode keeps every tile in its solved grid position and exposes a
+quarter-turn orientation per tile. A tap rotates that tile clockwise; the
+renderer applies the orientation while preserving the existing board geometry.
 
 The Fyne implementation is split by responsibility:
 `board.go` owns board geometry, hit-testing, and rendering;

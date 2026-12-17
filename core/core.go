@@ -14,7 +14,7 @@ const (
 	maxBoardSize = 15
 )
 
-// GameType represents the type of puzzle game, either slider or classic.
+// GameType represents the supported puzzle game type.
 type GameType string
 
 const (
@@ -22,6 +22,8 @@ const (
 	SliderMode GameType = "slider"
 	// ClassicMode represents the classic puzzle game mode.
 	ClassicMode GameType = "classic"
+	// RotateMode represents the tile-rotation puzzle game mode.
+	RotateMode GameType = "rotate"
 )
 
 // NormalizeGameType converts a string representation of the game mode into a GameType value.
@@ -31,8 +33,10 @@ func NormalizeGameType(mode string) (GameType, error) {
 		return SliderMode, nil
 	case string(ClassicMode):
 		return ClassicMode, nil
+	case string(RotateMode):
+		return RotateMode, nil
 	default:
-		return "", fmt.Errorf("unsupported game type %q: expected slider or classic", mode)
+		return "", fmt.Errorf("unsupported game type %q: expected slider, classic, or rotate", mode)
 	}
 }
 
@@ -87,6 +91,7 @@ type Play struct {
 	EmptyRow  int
 	EmptyCol  int
 	Mode      GameType
+	Rotations [][]int
 	MoveCount int
 }
 
@@ -107,17 +112,22 @@ func NewPlay(imageSet imagedata.ImageSet, rows, cols int, mode GameType) (*Play,
 
 	var t [][]int
 	var x, y int
-	if mode == ClassicMode {
+	switch mode {
+	case ClassicMode:
 		t = generateClassicTable(rows, cols)
 		x = -1
 		y = -1
-	} else {
+	case RotateMode:
+		t = DefaultClassicTable(rows, cols)
+		x = -1
+		y = -1
+	default:
 		t, x, y = generateRandomTable(rows, cols)
 	}
 	if imageSet.Image == nil || len(imageSet.Tiles) == 0 {
 		return nil, fmt.Errorf("image assets are required")
 	}
-	return &Play{
+	play := &Play{
 		Rows:     rows,
 		Cols:     cols,
 		Table:    t,
@@ -128,7 +138,11 @@ func NewPlay(imageSet imagedata.ImageSet, rows, cols int, mode GameType) (*Play,
 		EmptyRow: x,
 		EmptyCol: y,
 		Mode:     mode,
-	}, nil
+	}
+	if mode == RotateMode {
+		play.Rotations = generateRotateRotations(rows, cols)
+	}
+	return play, nil
 }
 
 // HasEmptySlot checks if the play has an empty slot on the board.
@@ -141,7 +155,27 @@ func (p *Play) HasEmptySlot() bool {
 
 // IsWin checks if the current board state is a winning state.
 func (p *Play) IsWin() bool {
+	if p.Mode == RotateMode {
+		return isSolvedRotations(p.Rotations)
+	}
 	return isSolvedBoard(p.Table, p.Mode)
+}
+
+// RotateTile rotates the tile at the specified position clockwise by 90 degrees.
+func (p *Play) RotateTile(row, col int) error {
+	if p.Mode != RotateMode {
+		return fmt.Errorf("tile rotation is only available in rotate mode")
+	}
+	if row < 0 || row >= p.Rows || col < 0 || col >= p.Cols {
+		return fmt.Errorf("tile position out of bounds")
+	}
+	if row >= len(p.Rotations) || col >= len(p.Rotations[row]) {
+		return fmt.Errorf("tile rotation state out of bounds")
+	}
+
+	p.Rotations[row][col] = (p.Rotations[row][col] + 1) % 4
+	p.MoveCount++
+	return nil
 }
 
 // SwapTiles swaps the tiles at the specified source and destination positions.
@@ -253,6 +287,17 @@ func generateClassicTable(rows, cols int) [][]int {
 	}
 }
 
+func generateRotateRotations(rows, cols int) [][]int {
+	rotations := make([][]int, rows)
+	for row := range rotations {
+		rotations[row] = make([]int, cols)
+		for col := range rotations[row] {
+			rotations[row][col] = rand.Intn(3) + 1
+		}
+	}
+	return rotations
+}
+
 func generateRandomTable(rows, cols int) ([][]int, int, int) {
 	for {
 		t := DefaultSolvedTable(rows, cols)
@@ -340,9 +385,27 @@ func isSolvedBoard(t [][]int, mode GameType) bool {
 	} else {
 		goal = DefaultSolvedTable(len(t), len(t[0]))
 	}
+
 	for i := range t {
 		for j := range t[i] {
 			if t[i][j] != goal[i][j] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func isSolvedRotations(rotations [][]int) bool {
+	if len(rotations) == 0 {
+		return false
+	}
+	for _, row := range rotations {
+		if len(row) == 0 {
+			return false
+		}
+		for _, rotation := range row {
+			if rotation != 0 {
 				return false
 			}
 		}

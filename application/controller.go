@@ -181,7 +181,9 @@ func (c *Controller) Resume() {
 
 // Move applies a keyboard or swipe move in slider mode.
 func (c *Controller) Move(direction Direction) error {
-	if c.phase != PhasePlaying || c.play.Mode == core.ClassicMode {
+	if c.phase != PhasePlaying ||
+		c.play.Mode == core.ClassicMode ||
+		c.play.Mode == core.RotateMode {
 		return nil
 	}
 
@@ -219,6 +221,18 @@ func (c *Controller) SelectSliderTile(row, col int) error {
 	if err != nil {
 		c.markInvalid(row, col)
 	}
+	return err
+}
+
+// RotateTile rotates a tile clockwise by 90 degrees in rotate mode.
+func (c *Controller) RotateTile(row, col int) error {
+	if c.phase != PhasePlaying || c.play.Mode != core.RotateMode {
+		return nil
+	}
+	previousCount := c.play.MoveCount
+	err := c.play.RotateTile(row, col)
+	c.RecordMove(previousCount, err)
+	c.updateWinState()
 	return err
 }
 

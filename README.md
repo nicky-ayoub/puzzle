@@ -1,7 +1,8 @@
 # Puzzle
 
 A picture puzzle game written in Go with a Fyne desktop interface. Play a
-sliding puzzle or swap tiles in classic mode.
+sliding puzzle, swap tiles in classic mode, or rotate tiles to restore the
+picture.
 
 ## Requirements
 
@@ -51,7 +52,7 @@ Available flags:
 | `--rows` | Number of board rows (3–15) | `5` |
 | `--cols` | Number of board columns (3–15) | `5` |
 | `--size` | Square board size; overrides `--rows` and `--cols` | unset |
-| `--game` | Game mode: `slider` or `classic` | `slider` |
+| `--game` | Game mode: `slider`, `classic`, or `rotate` | `slider` |
 
 `PUZZLE_IMAGE_DIR`, `PUZZLE_ROWS`, `PUZZLE_COLS`, `PUZZLE_SIZE`, and
 `PUZZLE_GAME` can provide corresponding environment settings and override the
@@ -64,6 +65,7 @@ discovered in sorted order.
 - **Slider:** Click an adjacent tile, drag/swipe on the board, or use the arrow
   keys to move tiles.
 - **Classic:** Click one tile and then another to swap them.
+- **Rotate:** Click a tile to rotate it clockwise by 90 degrees.
 - **R:** Restart the current image.
 - **N:** Start a puzzle with the next catalog image.
 - **Escape:** Pause, resume, or return from the image picker.

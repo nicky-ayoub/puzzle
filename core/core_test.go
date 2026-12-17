@@ -56,14 +56,32 @@ func Test_NewPlay_ReturnAValidPlay(t *testing.T) {
 
 func Test_NewPlayDoesNotStartSolved(t *testing.T) {
 	imageSet := testImageAssets(t, 3, 3)
-	for _, mode := range []core.GameType{core.SliderMode, core.ClassicMode} {
+	for _, mode := range []core.GameType{core.SliderMode, core.ClassicMode, core.RotateMode} {
 		for i := 0; i < 20; i++ {
 			play, err := core.NewPlay(imageSet, 3, 3, mode)
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			if play.IsWin() {
 				t.Fatalf("NewPlay(%q) returned an already-solved board", mode)
+			}
+		}
+	}
+}
+
+func Test_RotateModeStartsEveryTileAtNonZeroRotation(t *testing.T) {
+	imageSet := testImageAssets(t, 3, 3)
+	for i := 0; i < 20; i++ {
+		play, err := core.NewPlay(imageSet, 3, 3, core.RotateMode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for row, rotations := range play.Rotations {
+			for col, rotation := range rotations {
+				if rotation == 0 {
+					t.Fatalf("RotateMode tile at (%d,%d) starts at 0 degrees", row, col)
+				}
 			}
 		}
 	}
@@ -105,7 +123,7 @@ func Test_ImageslicerGridOrder_UsesRowsThenColumns(t *testing.T) {
 	assert.Equal(t, 100, tiles[0].Bounds().Dy())
 }
 
-func Test_NormalizeGameType_AllowsSliderAndClassic(t *testing.T) {
+func Test_NormalizeGameType_AllowsSupportedModes(t *testing.T) {
 	mode, err := core.NormalizeGameType("slider")
 	assert.NoError(t, err)
 	assert.Equal(t, core.SliderMode, mode)
@@ -114,8 +132,46 @@ func Test_NormalizeGameType_AllowsSliderAndClassic(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, core.ClassicMode, mode)
 
+	mode, err = core.NormalizeGameType("rotate")
+	assert.NoError(t, err)
+	assert.Equal(t, core.RotateMode, mode)
+
 	_, err = core.NormalizeGameType("unknown")
 	assert.Error(t, err)
+}
+
+func Test_RotateTile_UpdatesOrientationAndMoveCount(t *testing.T) {
+	p := core.Play{
+		Rows:      3,
+		Cols:      3,
+		Mode:      core.RotateMode,
+		Rotations: [][]int{{0, 1, 2}, {3, 0, 1}, {2, 3, 0}},
+	}
+
+	assert.NoError(t, p.RotateTile(0, 1))
+	assert.Equal(t, 2, p.Rotations[0][1])
+	assert.Equal(t, 1, p.MoveCount)
+
+	p.Rotations[0][1] = 3
+	assert.NoError(t, p.RotateTile(0, 1))
+	assert.Zero(t, p.Rotations[0][1])
+	assert.Equal(t, 2, p.MoveCount)
+
+	assert.Error(t, p.RotateTile(-1, 0))
+	assert.Equal(t, 2, p.MoveCount)
+}
+
+func Test_RotateMode_IsWinWhenEveryTileIsUpright(t *testing.T) {
+	p := core.Play{
+		Rows:      2,
+		Cols:      2,
+		Mode:      core.RotateMode,
+		Rotations: [][]int{{0, 0}, {0, 0}},
+	}
+	assert.True(t, p.IsWin())
+
+	p.Rotations[1][1] = 1
+	assert.False(t, p.IsWin())
 }
 
 func Test_NewPlayWithMode_ClassicUsesAllTilesWithoutEmptySlot(t *testing.T) {

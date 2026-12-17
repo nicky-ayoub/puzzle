@@ -235,6 +235,7 @@ func TestControllerClassicSameTileSelectionCancels(t *testing.T) {
 	if err := controller.SelectClassicTile(0, 0); err != nil {
 		t.Fatal(err)
 	}
+
 	if err := controller.SelectClassicTile(0, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -243,6 +244,45 @@ func TestControllerClassicSameTileSelectionCancels(t *testing.T) {
 	}
 	if _, _, invalid := controller.InvalidSelection(); invalid {
 		t.Fatal("cancelling a classic selection was reported as invalid")
+	}
+}
+
+func TestControllerRotateTileUpdatesStateTimerAndWin(t *testing.T) {
+	controller := NewController(controllerTestSessionWithMode(t, core.RotateMode))
+
+	if err := controller.Move(DirectionUp); err != nil {
+		t.Fatalf("rotate mode accepted a slider move: %v", err)
+	}
+
+	state := controller.State()
+	row, col := 0, 0
+	if err := controller.RotateTile(row, col); err != nil {
+		t.Fatal(err)
+	}
+	if !controller.TimerStarted() {
+		t.Fatal("valid rotation did not start timer")
+	}
+	if controller.State().Rotations[row][col] != (state.Rotations[row][col]+1)%4 {
+		t.Fatalf("RotateTile did not update orientation at (%d,%d)", row, col)
+	}
+
+	state = controller.State()
+	for r, rotations := range state.Rotations {
+		for c, rotation := range rotations {
+			for i := 0; i < (4-rotation)%4; i++ {
+				if err := controller.RotateTile(r, c); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	if controller.Phase() != PhaseWon {
+		t.Fatalf("Phase() = %v, want won", controller.Phase())
+	}
+	elapsed := controller.Elapsed()
+	time.Sleep(10 * time.Millisecond)
+	if controller.Elapsed() != elapsed {
+		t.Fatal("winning rotation left timer running")
 	}
 }
 

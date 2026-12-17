@@ -98,3 +98,43 @@ func TestSelectStartsFreshPuzzleFromCatalog(t *testing.T) {
 		t.Fatal("Select() accepted an image outside the catalog")
 	}
 }
+
+func TestRotateModeSurvivesSessionActions(t *testing.T) {
+	directory := t.TempDir()
+	for _, name := range []string{"one.png", "two.png"} {
+		file, err := os.Create(filepath.Join(directory, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(file, image.NewRGBA(image.Rect(0, 0, 30, 30))); err != nil {
+			file.Close()
+			t.Fatal(err)
+		}
+		file.Close()
+	}
+
+	game, err := New(filepath.Join(directory, "one.png"), directory, 3, 3, core.RotateMode)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if game.Play().Mode != core.RotateMode || len(game.Play().Rotations) != 3 {
+		t.Fatalf("New() rotate state = mode %q, rotations %dx%d",
+			game.Play().Mode, len(game.Play().Rotations), len(game.Play().Rotations[0]))
+	}
+
+	if err := game.SetBoardSize(4, 4); err != nil {
+		t.Fatal(err)
+	}
+	if game.Play().Mode != core.RotateMode || len(game.Play().Rotations) != 4 {
+		t.Fatalf("SetBoardSize rotate state = mode %q, rotations %dx%d",
+			game.Play().Mode, len(game.Play().Rotations), len(game.Play().Rotations[0]))
+	}
+
+	if err := game.Next(); err != nil {
+		t.Fatal(err)
+	}
+	if game.Play().Mode != core.RotateMode || len(game.Play().Rotations) != 4 {
+		t.Fatalf("Next rotate state = mode %q, rotations %dx%d",
+			game.Play().Mode, len(game.Play().Rotations), len(game.Play().Rotations[0]))
+	}
+}
